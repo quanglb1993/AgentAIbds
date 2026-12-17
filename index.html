@@ -1,0 +1,465 @@
+<!-- ... existing code ... -->
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #050816;
+      color: #f8fafc;
+      overscroll-behavior: none;
+    }
+    /* Canvas nền 3D luôn đặt pointer-events: none và z-index: 0 để không bao giờ chặn chạm UI */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+    #canvas-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    /* Đảm bảo tối thiểu kích thước chạm 44px cho nút bấm trên iPad / iPhone */
+    button, [role="button"], input, select, textarea {
+      min-height: 44px;
+    }
+    .glass {
+<!-- ... existing code ... -->
+  <!-- 3D Floating Agent Labels (4 Departments) - luôn đặt dưới thanh topbar và không chặn chạm vùng rìa -->
+  <div id="labels-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden">
+    <div id="label-rd" onclick="selectAgent('rd')" class="agent-label-3d glass px-3 py-1.5 rounded-full flex items-center gap-2 shadow-lg border border-cyan-400/40 min-h-[44px]">
+      <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+      <span class="text-xs font-semibold text-cyan-100 whitespace-nowrap">R&amp;D BĐS</span>
+      <span id="badge-rd" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-300">Chờ lệnh</span>
+    </div>
+    <div id="label-mkt" onclick="selectAgent('mkt')" class="agent-label-3d glass px-3 py-1.5 rounded-full flex items-center gap-2 shadow-lg border border-purple-400/40 min-h-[44px]">
+      <span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>
+      <span class="text-xs font-semibold text-purple-100 whitespace-nowrap">Marketing</span>
+      <span id="badge-mkt" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-300">Chờ lệnh</span>
+    </div>
+    <div id="label-social" onclick="selectAgent('social')" class="agent-label-3d glass px-3 py-1.5 rounded-full flex items-center gap-2 shadow-lg border border-emerald-400/40 min-h-[44px]">
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+      <span class="text-xs font-semibold text-emerald-100 whitespace-nowrap">Social Media</span>
+      <span id="badge-social" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-300">Chờ lệnh</span>
+    </div>
+    <div id="label-media" onclick="selectAgent('media')" class="agent-label-3d glass px-3 py-1.5 rounded-full flex items-center gap-2 shadow-lg border border-orange-400/50 min-h-[44px]">
+      <span class="w-2.5 h-2.5 rounded-full bg-gradient-to-r from-orange-400 to-pink-500"></span>
+      <span class="text-xs font-semibold text-orange-100 whitespace-nowrap">Media Studio</span>
+      <span id="badge-media" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-300">Chờ lệnh</span>
+    </div>
+  </div>
+
+  <!-- Top Navigation Bar - Nổi hẳn lên trên cùng (z-index: 50) và luôn nhận chạm -->
+  <header class="fixed top-0 left-0 right-0 z-50 px-2.5 sm:px-4 pt-2.5 flex items-center justify-between gap-1.5 sm:gap-2 pointer-events-none" style="padding-top: calc(var(--safe-top) + 0.6rem);">
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto flex-wrap">
+      <!-- Nút Dự Án / Lịch Sử -->
+      <button type="button" onclick="toggleHistoryDrawer()" class="glass hover:bg-white/10 active:scale-95 transition px-3 py-2 rounded-2xl flex items-center gap-1.5 text-slate-100 shadow-lg border border-white/15" title="Mở danh sách chiến dịch & lịch sử">
+        <span class="text-xs font-bold">☰</span>
+        <span id="project-count" class="text-[11px] px-1.5 py-0.5 rounded-full bg-orange-500/25 text-orange-200 font-bold">0</span>
+      </button>
+
+      <!-- Secure API Key Button (Nổi bật, dễ bấm ngay trên iPhone/iPad) -->
+      <button type="button" onclick="openApiKeyModal()" class="bg-gradient-to-r from-amber-500/25 to-orange-500/25 hover:from-amber-500/35 hover:to-orange-500/35 active:scale-95 transition px-3 py-2 rounded-2xl flex items-center gap-1.5 shadow-lg border border-amber-400/60" title="Cài đặt Gemini API Key bảo mật trên thiết bị">
+        <span id="apikey-status-dot" class="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse flex-shrink-0"></span>
+        <span class="text-xs font-extrabold text-amber-200 whitespace-nowrap">🔑 API Key</span>
+      </button>
+
+      <!-- Sync Room & Online Devices Pill -->
+      <button type="button" onclick="openSyncModal()" class="glass hover:bg-white/10 active:scale-95 transition px-2.5 sm:px-3 py-1.5 rounded-2xl flex items-center gap-2 shadow-lg border border-emerald-500/30" title="Cài đặt Phòng Đồng Bộ iPad & iPhone">
+        <span id="sync-dot" class="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0"></span>
+        <div class="text-left">
+          <div id="sync-room-label" class="text-[10px] sm:text-[11px] font-bold text-white leading-none">BDS-VIP-2026</div>
+          <div id="sync-devices-count" class="text-[9px] text-emerald-300 leading-tight mt-0.5">Sẵn sàng</div>
+        </div>
+      </button>
+
+      <!-- Install PWA App Button -->
+      <button type="button" onclick="openPwaModal()" class="py-2 px-2.5 sm:px-3 rounded-2xl bg-gradient-to-r from-cyan-500/25 to-blue-600/25 hover:from-cyan-500/35 hover:to-blue-600/35 border border-cyan-400/40 active:scale-95 transition text-cyan-100 text-[11px] sm:text-xs font-bold flex items-center gap-1.5 shadow-lg">
+        <span>📱</span>
+        <span class="hidden sm:inline">Cài App</span>
+      </button>
+    </div>
+
+    <div class="flex items-center gap-1.5 pointer-events-auto">
+      <button type="button" onclick="resetCamera()" class="glass hover:bg-white/10 active:scale-95 transition px-2.5 py-2 rounded-2xl text-slate-200 shadow-lg text-xs font-semibold hidden md:flex items-center gap-1" title="Đặt lại góc nhìn 3D">
+        <span>↻ 3D</span>
+      </button>
+
+      <button type="button" onclick="toggleInspector()" class="glass hover:bg-white/10 active:scale-95 transition px-3 py-2 rounded-2xl flex items-center gap-1.5 text-slate-100 shadow-lg border border-white/15 text-xs font-semibold" title="Mở/Đóng Bảng Phòng Ban">
+        <span class="text-orange-400">▣</span>
+        <span class="hidden sm:inline">Phòng Ban</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Collapsible Campaign History Drawer -->
+  <aside id="history-drawer" class="fixed top-0 left-0 bottom-0 w-[85vw] max-w-[320px] z-[60] glass-strong shadow-2xl transform -translate-x-full transition-transform duration-300 ease-out flex flex-col" style="padding-top: calc(var(--safe-top) + 1rem); padding-bottom: calc(var(--safe-bottom) + 1rem);">
+<!-- ... existing code ... -->
+    <div class="px-4 pt-3 border-t border-white/10 text-[11px] text-slate-400 flex items-center justify-between">
+      <span id="device-badge-text" class="text-cyan-300 font-semibold">Thiết bị: Web</span>
+      <span class="truncate ml-2">ID: <span id="user-id-display" class="text-slate-200 font-mono">...</span></span>
+    </div>
+  </aside>
+
+  <!-- Right Inspector Panel (iPad/Desktop) / Bottom Sheet (iPhone) -->
+  <section id="inspector-panel" class="fixed z-30 glass-strong shadow-2xl transition-all duration-300 ease-out flex flex-col
+    bottom-20 left-2.5 right-2.5 h-[56vh] rounded-3xl border border-white/15
+    md:top-20 md:right-4 md:bottom-24 md:left-auto md:w-[460px] lg:w-[500px] md:h-auto md:rounded-3xl">
+<!-- ... existing code ... -->
+  <!-- Floating Bottom Command Bar -->
+  <div class="fixed left-2.5 right-2.5 md:left-4 md:right-[484px] lg:right-[524px] bottom-3 z-40 pointer-events-none" style="bottom: calc(var(--safe-bottom) + 0.75rem);">
+<!-- ... existing code ... -->
+  <!-- MODAL 1: Real Estate Project Input -->
+  <div id="re-modal" class="fixed inset-0 z-[70] hidden items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+<!-- ... existing code ... -->
+  <!-- MODAL 2: PWA Install Guide for iPad Pro M1 & iPhone 17 Pro Max -->
+  <div id="pwa-modal" class="fixed inset-0 z-[70] hidden items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+<!-- ... existing code ... -->
+  <!-- MODAL 3: Multi-Device Real-time Sync Room -->
+  <div id="sync-modal" class="fixed inset-0 z-[70] hidden items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+<!-- ... existing code ... -->
+  <!-- MODAL 4: Secure Gemini API Key Settings (GitHub Pages Safe) -->
+  <div id="apikey-modal" class="fixed inset-0 z-[70] hidden items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+<!-- ... existing code ... -->
+  <!-- Toast Container & Drawer Backdrop -->
+  <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-[80] flex flex-col gap-2 pointer-events-none w-[90vw] max-w-sm"></div>
+  <div id="drawer-backdrop" onclick="toggleHistoryDrawer(false)" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[55] hidden"></div>
+
+  <!-- Main Module Script -->
+  <script type="module">
+<!-- ... existing code ... -->
+    // Secure Local API Key & Model State (NEVER hardcoded for GitHub Pages safety)
+    const LS_KEY_API = 'bds_gemini_api_key';
+    const LS_KEY_MODEL = 'bds_agent_gemini_model';
+    const LS_KEY_ROOM_STATE = 'bds_agent_room_sync_state';
+    let userApiKey = '';
+    let selectedGeminiModel = 'gemini-3.5-flash-lite';
+    let syncChannel = null;
+
+    function loadSavedApiSettings() {
+      try {
+        userApiKey = (localStorage.getItem(LS_KEY_API) || '').trim();
+        selectedGeminiModel = localStorage.getItem(LS_KEY_MODEL) || 'gemini-3.5-flash-lite';
+      } catch (e) {
+        userApiKey = '';
+        selectedGeminiModel = 'gemini-3.5-flash-lite';
+      }
+      updateApiKeyStatusUI();
+    }
+<!-- ... existing code ... -->
+    // =========================================================================
+    // 3. FIREBASE REAL-TIME SYNC & DEVICE PRESENCE + LOCAL/BROADCAST SYNC
+    // =========================================================================
+    function syncStateLocally(payload) {
+      try {
+        localStorage.setItem(`${LS_KEY_ROOM_STATE}_${currentRoomCode}`, JSON.stringify({
+          roomCode: currentRoomCode,
+          campaigns,
+          updatedAt: Date.now()
+        }));
+      } catch (e) {}
+      try {
+        if (syncChannel) {
+          syncChannel.postMessage({ roomCode: currentRoomCode, campaigns, device: deviceLabel, ts: Date.now(), ...payload });
+        }
+      } catch (e) {}
+    }
+
+    function loadLocalRoomState() {
+      try {
+        const raw = localStorage.getItem(`${LS_KEY_ROOM_STATE}_${currentRoomCode}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.campaigns) && parsed.campaigns.length > 0) {
+            campaigns = parsed.campaigns;
+            if (!activeCampaignId) activeCampaignId = campaigns[0].id;
+          }
+        }
+      } catch (e) {}
+    }
+
+    function initBroadcastRoomSync() {
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          syncChannel = new BroadcastChannel(`bds_room_${currentRoomCode}`);
+          syncChannel.onmessage = (ev) => {
+            const msg = ev.data;
+            if (!msg || msg.roomCode !== currentRoomCode || !Array.isArray(msg.campaigns)) return;
+            campaigns = msg.campaigns;
+            if (!activeCampaignId && campaigns.length > 0) activeCampaignId = campaigns[0].id;
+            renderCampaignList();
+            renderActiveCampaignUI();
+            update3DStatesFromActiveCampaign();
+          };
+        }
+      } catch (e) {}
+      window.addEventListener('storage', (ev) => {
+        if (ev.key === `${LS_KEY_ROOM_STATE}_${currentRoomCode}` && ev.newValue) {
+          try {
+            const parsed = JSON.parse(ev.newValue);
+            if (Array.isArray(parsed.campaigns)) {
+              campaigns = parsed.campaigns;
+              if (!activeCampaignId && campaigns.length > 0) activeCampaignId = campaigns[0].id;
+              renderCampaignList();
+              renderActiveCampaignUI();
+              update3DStatesFromActiveCampaign();
+            }
+          } catch (e) {}
+        }
+      });
+    }
+
+    async function initFirebase() {
+      const syncDot = document.getElementById('sync-dot');
+      const syncDevicesEl = document.getElementById('sync-devices-count');
+      const userIdDisplay = document.getElementById('user-id-display');
+      document.getElementById('device-badge-text').textContent = `Thiết bị: ${deviceLabel}`;
+      updateRoomLabelsUI();
+      loadLocalRoomState();
+      initBroadcastRoomSync();
+      renderCampaignList();
+      renderActiveCampaignUI();
+
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+          throw new Error('Local mode');
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        isCloudConnected = true;
+        syncDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] flex-shrink-0';
+        userIdDisplay.textContent = currentUser.uid;
+        subscribeToRoom(currentRoomCode);
+      } catch (e) {
+        isCloudConnected = false;
+        syncDot.className = 'w-2 h-2 rounded-full bg-cyan-400 flex-shrink-0';
+        syncDevicesEl.textContent = `Phòng ${currentRoomCode} • ${deviceLabel}`;
+        userIdDisplay.textContent = 'local-room-sync';
+      }
+    }
+<!-- ... existing code ... -->
+    async function saveCampaignToCloud(campaign) {
+      campaign.roomCode = currentRoomCode;
+      const idx = campaigns.findIndex(c => c.id === campaign.id);
+      if (idx >= 0) campaigns[idx] = campaign;
+      else campaigns.unshift(campaign);
+
+      syncStateLocally({ type: 'campaign_updated', campaignId: campaign.id });
+      renderCampaignList();
+      renderActiveCampaignUI();
+      update3DStatesFromActiveCampaign();
+
+      if (!isCloudConnected || !currentUser || !db) return;
+      try {
+        const docRef = doc(db, 'artifacts', appId, 'public', 'data', 're_sync_campaigns', campaign.id);
+        await setDoc(docRef, campaign, { merge: true });
+      } catch (e) {
+        console.error('Save error:', e);
+      }
+    }
+
+    async function deleteCampaignFromCloud(id) {
+      campaigns = campaigns.filter(c => c.id !== id);
+      if (activeCampaignId === id) activeCampaignId = campaigns.length > 0 ? campaigns[0].id : null;
+      syncStateLocally({ type: 'campaign_deleted', campaignId: id });
+      renderCampaignList();
+      renderActiveCampaignUI();
+      update3DStatesFromActiveCampaign();
+
+      if (!isCloudConnected || !currentUser || !db) return;
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 're_sync_campaigns', id));
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 4. GEMINI APIs: TEXT, IMAGE & VIETNAMESE TTS AUDIO (WITH SAFE FALLBACK)
+    // =========================================================================
+    function buildLocalFallbackText(systemPrompt, userPrompt) {
+      const firstLine = (userPrompt.split('\n')[0] || 'Dự án BĐS').replace(/^Dự án:\s*/i, '');
+      return `### Phân Tích & Kế Hoạch Nhanh (${firstLine})\n- **Định vị & Điểm nhấn:** Tối ưu thông điệp truyền thông đa kênh cho khách mua ở thực và nhà đầu tư.\n- **Lợi thế cạnh tranh:** Nhấn mạnh vị trí kết nối, tính khan hiếm và chính sách thanh toán linh hoạt.\n- **Hành động đề xuất:** Mời khách tham quan thực tế / nhận bảng giá chi tiết qua hotline tư vấn.\n\n*(Đang chạy ở chế độ xem trước nội bộ — hãy bấm nút **🔑 API Key** ở thanh trên để kết nối trực tiếp Gemini API).*`;
+    }
+
+    async function callGeminiText(systemPrompt, userPrompt, jsonSchema = null) {
+      const apiKey = userApiKey || "";
+      const modelName = selectedGeminiModel || "gemini-3.5-flash-lite";
+      if (!apiKey) {
+        if (jsonSchema && jsonSchema.properties?.facebook) {
+          return {
+            facebook: "🏡 CƠ HỘI AN CƯ & ĐẦU TƯ NỔI BẬT\nKhám phá tiềm năng sinh lời bền vững, hạ tầng kết nối thuận tiện cùng chính sách ưu đãi hấp dẫn.\n📞 Liên hệ ngay để nhận trọn bộ thông tin & lịch tham quan.\n#BatDongSan #DauTuBDS #AnCuLacNghiep",
+            zalo: "Chào anh/chị, em gửi thông tin tổng quan & ưu đãi nổi bật của dự án để anh/chị tham khảo. Anh/chị rảnh khung giờ nào để em hỗ trợ chi tiết ạ?",
+            youtube: "Review Tổng Quan Dự Án BĐS: Vị Trí, Pháp Lý & Tiềm Năng Đầu Tư | BĐS Agent 3D",
+            tiktok: "Hook 3s: Vì sao giới đầu tư đang săn đón khu vực này? Phân tích nhanh vị trí, giá trị & bài toán dòng tiền trong 30 giây!"
+          };
+        }
+        if (jsonSchema && jsonSchema.properties?.imagePrompts) {
+          return {
+            imagePrompts: [
+              "Luxury modern residential tower exterior at golden hour, architectural photography, 8k, no text",
+              "High-end modern living room interior with floor to ceiling windows and city view, architectural digest style, no text",
+              "Resort style infinity pool and landscaped garden at luxury real estate project, twilight lighting, no text"
+            ],
+            sceneSubtitles: [
+              "Điểm nhấn kiến trúc nổi bật ngay từ ánh nhìn đầu tiên",
+              "Vị trí kết nối trọng điểm & hệ tiện ích toàn diện",
+              "Giá trị gia tăng bền vững & chính sách linh hoạt",
+              "Không gian sống đẳng cấp dành cho gia đình bạn",
+              "Đăng ký nhận bảng giá & tham quan ngay hôm nay"
+            ],
+            voiceScript: "Khám phá cơ hội sở hữu bất động sản với vị trí kết nối thuận tiện, không gian sống hiện đại và tiềm năng gia tăng giá trị bền vững theo thời gian. Liên hệ ngay hotline tư vấn để nhận thông tin chi tiết và đặt lịch tham quan thực tế."
+          };
+        }
+        return buildLocalFallbackText(systemPrompt, userPrompt);
+      }
+
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const payload = {
+        contents: [{ parts: [{ text: userPrompt }] }],
+        systemInstruction: { parts: [{ text: systemPrompt }] }
+      };
+      if (jsonSchema) {
+        payload.generationConfig = { responseMimeType: "application/json", responseSchema: jsonSchema };
+      }
+
+      const delays = [1000, 2000, 4000];
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const res = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) throw new Error('Empty response');
+          return jsonSchema ? JSON.parse(text) : text;
+        } catch (err) {
+          if (attempt < delays.length) await new Promise(r => setTimeout(r, delays[attempt]));
+          else throw err;
+        }
+      }
+    }
+<!-- ... existing code ... -->
+    async function callGeminiImage(promptText, aspectRatio = '9:16') {
+      const apiKey = userApiKey || "";
+      if (!apiKey) return null;
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const payload = {
+        contents: [{ role: 'user', parts: [{ text: promptText }] }],
+        generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio } }
+      };
+<!-- ... existing code ... -->
+    async function runFullPipeline(projectData) {
+      if (isPipelineRunning) return showToast('Dây chuyền 4 phòng ban đang chạy...', 'info');
+      if (!userApiKey) {
+        showToast('Chưa có API Key — đang chạy bản xem trước nội bộ. Bấm 🔑 API Key để bật AI thật!', 'info');
+      }
+      isPipelineRunning = true;
+      updateRunButtonUI(true);
+<!-- ... existing code ... -->
+    function init3DScene() {
+      try {
+        const container = document.getElementById('canvas-container');
+        if (!container || typeof THREE === 'undefined') return;
+        scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x050816, 0.042);
+        const w = container.clientWidth || window.innerWidth, h = container.clientHeight || window.innerHeight;
+        camera = new THREE.PerspectiveCamera(48, w / h, 0.1, 100);
+        updateCameraPosition();
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+        renderer.setSize(w, h);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.domElement.style.pointerEvents = 'none';
+        container.appendChild(renderer.domElement);
+        raycaster = new THREE.Raycaster();
+
+        scene.add(new THREE.AmbientLight(0x94a3b8, 0.75));
+        const dir = new THREE.DirectionalLight(0xffffff, 0.85);
+        dir.position.set(5, 10, 7);
+        scene.add(dir);
+
+        const grid = new THREE.GridHelper(36, 36, 0x1e293b, 0x0f172a);
+        grid.position.y = -1.2;
+        scene.add(grid);
+
+        const pGeo = new THREE.BufferGeometry();
+        const pPos = new Float32Array(160 * 3);
+        for (let i = 0; i < 160; i++) { pPos[i * 3] = (Math.random() - 0.5) * 24; pPos[i * 3 + 1] = Math.random() * 8 - 1; pPos[i * 3 + 2] = (Math.random() - 0.5) * 24; }
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+        particlesMesh = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.06, transparent: true, opacity: 0.5 }));
+        scene.add(particlesMesh);
+
+        createAgentStation('rd', 'icosahedron');
+        createAgentStation('mkt', 'octahedron');
+        createAgentStation('social', 'dodecahedron');
+        createAgentStation('media', 'torusknot');
+        createConnectionBeam('rd', 'mkt', 0x38bdf8);
+        createConnectionBeam('mkt', 'social', 0xa855f7);
+        createConnectionBeam('social', 'media', 0xf97316);
+
+        highlightSelected3DAgent('rd');
+        window.addEventListener('resize', () => {
+          const cw = container.clientWidth || window.innerWidth, ch = container.clientHeight || window.innerHeight;
+          camera.aspect = cw / ch; camera.updateProjectionMatrix(); renderer.setSize(cw, ch);
+        });
+      } catch (e) {
+        console.warn('3D scene fallback mode:', e);
+      }
+    }
+<!-- ... existing code ... -->
+    function animate() {
+      requestAnimationFrame(animate);
+      try {
+        if (!renderer || !scene || !camera || !clock) return;
+        const dt = clock.getDelta(), elapsed = clock.getElapsedTime();
+        camState.theta += (camState.targetTheta - camState.theta) * 0.08;
+        camState.phi += (camState.targetPhi - camState.phi) * 0.08;
+        camState.radius += (camState.targetRadius - camState.radius) * 0.08;
+        updateCameraPosition();
+
+        ['rd', 'mkt', 'social', 'media'].forEach((id, idx) => {
+          const n = agentNodes[id]; if (!n) return;
+          const w = n.status === 'working', a = n.status === 'approved';
+          n.core.rotation.y += dt * (w ? 3.4 : 0.45); n.core.rotation.x += dt * (w ? 1.8 : 0.22);
+          n.core.position.y = 0.48 + Math.sin(elapsed * (w ? 4.5 : 1.8) + idx * 1.5) * (w ? 0.16 : 0.08);
+          n.ring1.rotation.z += dt * (w ? 2.8 : 0.5);
+          n.core.material.emissiveIntensity = w ? 0.85 + Math.sin(elapsed * 8) * 0.4 : (a ? 0.7 : 0.42);
+        });
+
+        for (let i = dataPulses.length - 1; i >= 0; i--) {
+          const p = dataPulses[i]; p.t += dt * p.speed;
+          if (p.t >= 0 && p.t <= 1) { p.mesh.visible = true; p.mesh.position.copy(p.curve.getPoint(p.t)); }
+          else if (p.t < 0) p.mesh.visible = false;
+          else { scene.remove(p.mesh); dataPulses.splice(i, 1); }
+        }
+        if (particlesMesh) particlesMesh.rotation.y += dt * 0.025;
+        renderer.render(scene, camera);
+
+        const ww = window.innerWidth, wh = window.innerHeight;
+        ['rd', 'mkt', 'social', 'media'].forEach(id => {
+          const el = document.getElementById(`label-${id}`); if (!el || !agentNodes[id]) return;
+          const pos = new THREE.Vector3(AGENT_META[id].pos.x, 1.5, AGENT_META[id].pos.z);
+          pos.project(camera);
+          if (pos.z > 1) { el.style.opacity = '0'; return; }
+          el.style.left = `${(pos.x * 0.5 + 0.5) * ww}px`;
+          el.style.top = `${(-pos.y * 0.5 + 0.5) * wh}px`;
+          el.style.opacity = '1';
+        });
+      } catch (e) {}
+    }
+<!-- ... existing code ... -->
