@@ -1,0 +1,1815 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <!-- PWA Meta Tags cho iOS / iPadOS / Android -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="BĐS Agent 3D" />
+  <meta name="theme-color" content="#050816" />
+  <title>BĐS Agent 3D Command Center</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #050816;
+      color: #f8fafc;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Nền 3D luôn ở dưới cùng và không bao giờ chặn thao tác chạm UI */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    #canvas-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    /* Đảm bảo kích thước vùng chạm tối thiểu 44px và phản hồi chạm mượt trên iOS/iPadOS */
+    button, [role="button"], input, select, textarea {
+      min-height: 44px;
+      touch-action: manipulation;
+    }
+
+    .glass {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    .glass-strong {
+      background: rgba(9, 14, 30, 0.9);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+
+    .agent-label-3d {
+      position: fixed;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+
+    .agent-label-3d:hover {
+      transform: translate(-50%, -50%) scale(1.05);
+    }
+
+    /* Tùy biến thanh cuộn gọn gàng */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+
+    .markdown-body h3 {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #f8fafc;
+      margin-top: 0.5rem;
+      margin-bottom: 0.35rem;
+    }
+    .markdown-body p {
+      margin-bottom: 0.45rem;
+      line-height: 1.55;
+      color: #cbd5e1;
+      font-size: 0.85rem;
+    }
+    .markdown-body ul {
+      list-style-type: disc;
+      padding-left: 1.15rem;
+      margin-bottom: 0.5rem;
+      color: #cbd5e1;
+      font-size: 0.84rem;
+    }
+    .markdown-body li {
+      margin-bottom: 0.25rem;
+      line-height: 1.45;
+    }
+    .markdown-body strong {
+      color: #f1f5f9;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <!-- Lớp nền không gian 3D BĐS -->
+  <div id="canvas-container" aria-hidden="true"></div>
+
+  <!-- Nhãn nổi tương tác 4 phòng ban trên không gian 3D -->
+  <div id="labels-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden">
+    <div id="label-rd" onclick="selectAgent('rd')" class="agent-label-3d glass px-3 py-1.5 rounded-full flex items-center gap-2 shadow-lg border border-cyan-400/40">
+      <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+      <span class="text-xs font-semibold text-cyan-100 whitespace-nowrap">R&amp;D BĐS</span>
+      <span id="badge-rd" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-300">Chờ lệnh</span>
+    </div>
+    <div id="label-mkt" onclick="selectAgent('mkt')" class="agent-label-3d glass px-3 py-1.5 rounded-full flex items-center gap-2 shadow-lg border border-purple-400/40">
+      <span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>
+      <span class="text-xs font-semibold text-purple-100 whitespace-nowrap">Marketing</span>
+      <span id="badge-mkt" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-300">Chờ lệnh</span>
+    </div>
+    <div id="label-social" onclick="selectAgent('social')" class="agent-label-3d glass px-3 py-1.5 rounded-full flex items-center gap-2 shadow-lg border border-emerald-400/40">
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+      <span class="text-xs font-semibold text-emerald-100 whitespace-nowrap">Social Media</span>
+      <span id="badge-social" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-300">Chờ lệnh</span>
+    </div>
+    <div id="label-media" onclick="selectAgent('media')" class="agent-label-3d glass px-3 py-1.5 rounded-full flex items-center gap-2 shadow-lg border border-orange-400/50">
+      <span class="w-2.5 h-2.5 rounded-full bg-gradient-to-r from-orange-400 to-pink-500"></span>
+      <span class="text-xs font-semibold text-orange-100 whitespace-nowrap">Media Studio</span>
+      <span id="badge-media" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-300">Chờ lệnh</span>
+    </div>
+  </div>
+
+  <!-- Thanh điều khiển trên cùng (z-index: 50, luôn nhận chạm) -->
+  <header class="fixed top-0 left-0 right-0 z-50 px-2.5 sm:px-4 pt-2.5 flex items-center justify-between gap-1.5 sm:gap-2 pointer-events-none" style="padding-top: calc(var(--safe-top) + 0.6rem);">
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto flex-wrap">
+      <!-- Nút mở lịch sử chiến dịch -->
+      <button type="button" onclick="toggleHistoryDrawer()" class="glass hover:bg-white/10 active:scale-95 transition px-3 py-2 rounded-2xl flex items-center gap-1.5 text-slate-100 shadow-lg border border-white/15" title="Lịch sử chiến dịch BĐS">
+        <span class="text-xs font-bold">☰</span>
+        <span id="project-count" class="text-[11px] px-1.5 py-0.5 rounded-full bg-orange-500/25 text-orange-200 font-bold">0</span>
+      </button>
+
+      <!-- Nút cài đặt Gemini API Key cục bộ -->
+      <button type="button" onclick="openApiKeyModal()" class="bg-gradient-to-r from-amber-500/25 to-orange-500/25 hover:from-amber-500/35 hover:to-orange-500/35 active:scale-95 transition px-3 py-2 rounded-2xl flex items-center gap-1.5 shadow-lg border border-amber-400/60" title="Cài đặt Gemini API Key trên thiết bị">
+        <span id="apikey-status-dot" class="w-2.5 h-2.5 rounded-full bg-red-500 flex-shrink-0"></span>
+        <span class="text-xs font-extrabold text-amber-200 whitespace-nowrap">🔑 API Key</span>
+      </button>
+
+      <!-- Mã phòng đồng bộ -->
+      <button type="button" onclick="openSyncModal()" class="glass hover:bg-white/10 active:scale-95 transition px-2.5 sm:px-3 py-1.5 rounded-2xl flex items-center gap-2 shadow-lg border border-emerald-500/30" title="Phòng đồng bộ đa thiết bị">
+        <span id="sync-dot" class="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0"></span>
+        <div class="text-left">
+          <div id="sync-room-label" class="text-[10px] sm:text-[11px] font-bold text-white leading-none">BDS-VIP-2026</div>
+          <div id="sync-devices-count" class="text-[9px] text-emerald-300 leading-tight mt-0.5">Đồng bộ sẵn sàng</div>
+        </div>
+      </button>
+
+      <!-- Nút hướng dẫn Cài App PWA -->
+      <button type="button" onclick="openPwaModal()" class="py-2 px-2.5 sm:px-3 rounded-2xl bg-gradient-to-r from-cyan-500/25 to-blue-600/25 hover:from-cyan-500/35 hover:to-blue-600/35 border border-cyan-400/40 active:scale-95 transition text-cyan-100 text-[11px] sm:text-xs font-bold flex items-center gap-1.5 shadow-lg">
+        <span>📱</span>
+        <span class="hidden sm:inline">Cài App</span>
+      </button>
+    </div>
+
+    <div class="flex items-center gap-1.5 pointer-events-auto">
+      <button type="button" onclick="resetCamera()" class="glass hover:bg-white/10 active:scale-95 transition px-2.5 py-2 rounded-2xl text-slate-200 shadow-lg text-xs font-semibold hidden md:flex items-center gap-1" title="Đặt lại góc nhìn 3D">
+        <span>↻ 3D</span>
+      </button>
+
+      <button type="button" onclick="toggleInspector()" class="glass hover:bg-white/10 active:scale-95 transition px-3 py-2 rounded-2xl flex items-center gap-1.5 text-slate-100 shadow-lg border border-white/15 text-xs font-semibold" title="Thu gọn hoặc mở Bảng Phòng Ban">
+        <span class="text-orange-400">▣</span>
+        <span class="hidden sm:inline">Phòng Ban</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Ngăn kéo lịch sử chiến dịch bên trái (z-index: 60) -->
+  <aside id="history-drawer" class="fixed top-0 left-0 bottom-0 w-[86vw] max-w-[330px] z-[60] glass-strong shadow-2xl transform -translate-x-full transition-transform duration-300 ease-out flex flex-col border-r border-white/10" style="padding-top: calc(var(--safe-top) + 1rem); padding-bottom: calc(var(--safe-bottom) + 1rem);">
+    <div class="px-4 pb-3 border-b border-white/10 flex items-center justify-between">
+      <div>
+        <h2 class="text-sm font-bold text-white">Chiến dịch BĐS</h2>
+        <p class="text-[11px] text-slate-400">Phòng: <span id="drawer-room-code" class="text-emerald-300 font-mono">BDS-VIP-2026</span></p>
+      </div>
+      <button type="button" onclick="toggleHistoryDrawer(false)" class="w-11 h-11 rounded-xl hover:bg-white/10 flex items-center justify-center text-slate-300 text-lg">✕</button>
+    </div>
+
+    <div class="p-3">
+      <button type="button" onclick="openProjectModal(); toggleHistoryDrawer(false);" class="w-full py-2.5 px-3.5 rounded-2xl bg-gradient-to-r from-orange-500 to-purple-600 hover:brightness-110 active:scale-[0.99] transition text-white text-xs font-bold shadow-lg flex items-center justify-center gap-2">
+        <span>+</span>
+        <span>Tạo chiến dịch BĐS mới</span>
+      </button>
+    </div>
+
+    <div id="campaign-list" class="flex-1 overflow-y-auto px-3 space-y-2">
+      <div class="text-center text-xs text-slate-400 py-8">Chưa có chiến dịch BĐS nào trong phòng này.</div>
+    </div>
+
+    <div class="px-4 pt-3 border-t border-white/10 text-[11px] text-slate-400 flex items-center justify-between">
+      <span id="device-badge-text" class="text-cyan-300 font-semibold">Thiết bị: Đang nhận diện</span>
+      <span id="ai-mode-badge" class="text-amber-300 font-mono">Chế độ: Mô phỏng</span>
+    </div>
+  </aside>
+
+  <!-- Bảng chi tiết 4 phòng ban & Media Studio (z-index: 30) -->
+  <section id="inspector-panel" class="fixed z-30 glass-strong shadow-2xl transition-all duration-300 ease-out flex flex-col
+    bottom-20 left-2.5 right-2.5 h-[56vh] rounded-3xl border border-white/15
+    md:top-20 md:right-4 md:bottom-24 md:left-auto md:w-[460px] lg:w-[500px] md:h-auto md:rounded-3xl">
+    <!-- Thanh nắm kéo thu gọn trên mobile -->
+    <div class="md:hidden pt-2 pb-1 flex justify-center" onclick="toggleInspector()">
+      <span class="w-10 h-1.5 rounded-full bg-white/25"></span>
+    </div>
+
+    <!-- Thông tin dự án đang mở -->
+    <div class="px-4 pt-2 pb-2.5 border-b border-white/10 flex items-start justify-between gap-2">
+      <div class="min-w-0">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-orange-400">Dự án BĐS đang mở</div>
+        <h1 id="active-project-title" class="text-sm sm:text-base font-extrabold text-white truncate">Chưa có dự án — Bấm "Nhập BĐS" bên dưới</h1>
+        <p id="active-project-meta" class="text-[11px] text-slate-400 truncate">Chọn dự án mẫu hoặc nhập thông tin để chạy 4 phòng ban AI.</p>
+      </div>
+      <span id="pipeline-status-pill" class="text-[10px] px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 font-semibold whitespace-nowrap flex-shrink-0">Sẵn sàng</span>
+    </div>
+
+    <!-- 4 Tab phòng ban -->
+    <div class="grid grid-cols-4 gap-1.5 p-2 border-b border-white/10 bg-slate-950/40">
+      <button type="button" id="tab-rd" onclick="selectAgent('rd')" class="py-2 px-2 rounded-2xl text-left transition border border-cyan-400/50 bg-cyan-500/15">
+        <div class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+          <span class="text-xs font-bold text-white truncate">R&amp;D</span>
+        </div>
+        <div id="tab-sub-rd" class="text-[10px] text-cyan-200 truncate mt-0.5">Chờ lệnh</div>
+      </button>
+
+      <button type="button" id="tab-mkt" onclick="selectAgent('mkt')" class="py-2 px-2 rounded-2xl text-left transition border border-white/10 bg-white/5 hover:bg-white/10">
+        <div class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-purple-400"></span>
+          <span class="text-xs font-bold text-white truncate">Marketing</span>
+        </div>
+        <div id="tab-sub-mkt" class="text-[10px] text-slate-400 truncate mt-0.5">Chờ lệnh</div>
+      </button>
+
+      <button type="button" id="tab-social" onclick="selectAgent('social')" class="py-2 px-2 rounded-2xl text-left transition border border-white/10 bg-white/5 hover:bg-white/10">
+        <div class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span class="text-xs font-bold text-white truncate">Social</span>
+        </div>
+        <div id="tab-sub-social" class="text-[10px] text-slate-400 truncate mt-0.5">Chờ lệnh</div>
+      </button>
+
+      <button type="button" id="tab-media" onclick="selectAgent('media')" class="py-2 px-2 rounded-2xl text-left transition border border-white/10 bg-white/5 hover:bg-white/10">
+        <div class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-orange-400"></span>
+          <span class="text-xs font-bold text-white truncate">Media</span>
+        </div>
+        <div id="tab-sub-media" class="text-[10px] text-slate-400 truncate mt-0.5">Chờ lệnh</div>
+      </button>
+    </div>
+
+    <!-- Nội dung chi tiết phòng ban đang chọn -->
+    <div id="agent-content-scroll" class="flex-1 overflow-y-auto p-3.5 space-y-3">
+      <div id="agent-header-card" class="p-3 rounded-2xl bg-cyan-500/10 border border-cyan-400/25">
+        <div id="agent-role-title" class="text-xs font-bold text-cyan-200">Phòng R&amp;D Bất Động Sản</div>
+        <div id="agent-role-desc" class="text-[11px] text-slate-300 mt-0.5">Phân tích vị trí, pháp lý, tiềm năng sinh lời &amp; chân dung khách hàng.</div>
+      </div>
+
+      <div id="agent-output-body" class="markdown-body rounded-2xl bg-slate-950/55 border border-white/10 p-3.5 min-h-[120px]">
+        <p>Chưa có dữ liệu phân tích. Bấm <strong>Nhập BĐS</strong> để chọn dự án mẫu hoặc nhập dự án mới, sau đó bấm <strong>▷ Chạy</strong>.</p>
+      </div>
+
+      <!-- Khối Media Studio hiển thị khi chọn tab Media -->
+      <div id="media-studio-box" class="hidden rounded-2xl bg-gradient-to-br from-orange-500/10 via-slate-900/90 to-purple-500/10 border border-orange-400/30 p-3.5 space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <div class="text-xs font-extrabold text-orange-200">Media Studio — Storyboard 30s–60s &amp; Voiceover</div>
+            <div id="media-timer-label" class="text-[11px] text-slate-300 font-mono mt-0.5">Thời lượng: 00s / 45s • Phân cảnh 1/5</div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <select id="video-duration-select" onchange="updateMediaDurationLabel()" class="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-white/15 text-xs text-white">
+              <option value="30">30s (TikTok / Reels)</option>
+              <option value="45" selected>45s (Giới thiệu nổi bật)</option>
+              <option value="60">60s (Review chuyên sâu)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Khung xem trước phân cảnh Canvas + Hình ảnh -->
+        <div class="relative rounded-2xl overflow-hidden border border-white/15 bg-slate-950 aspect-video flex items-center justify-center">
+          <canvas id="storyboard-canvas" class="w-full h-full block"></canvas>
+        </div>
+
+        <!-- Nút điều khiển phát Storyboard & Voiceover tiếng Việt -->
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" id="btn-play-media" onclick="toggleMediaPlayback()" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-pink-600 text-white text-xs font-bold shadow flex items-center gap-1.5">
+            <span>▶</span>
+            <span id="btn-play-media-text">Phát Storyboard + Voice</span>
+          </button>
+          <button type="button" onclick="stopMediaPlayback()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-semibold">
+            ■ Dừng
+          </button>
+          <button type="button" onclick="copyCurrentAgentOutput()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-cyan-200 text-xs font-semibold ml-auto">
+            Sao chép nội dung
+          </button>
+        </div>
+
+        <!-- Danh sách 5 phân cảnh -->
+        <div id="storyboard-scenes-list" class="space-y-1.5 text-xs"></div>
+      </div>
+    </div>
+
+    <!-- Thanh hành động nhanh dưới bảng phòng ban -->
+    <div class="px-3.5 py-2.5 border-t border-white/10 flex items-center justify-between gap-2 bg-slate-950/50 rounded-b-3xl">
+      <button type="button" onclick="copyCurrentAgentOutput()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-semibold flex items-center gap-1.5">
+        <span>📋</span>
+        <span>Sao chép kết quả</span>
+      </button>
+      <button type="button" onclick="runSingleAgent(selectedAgentId)" class="px-3.5 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-100 text-xs font-bold flex items-center gap-1.5">
+        <span>⚡ Chạy riêng phòng này</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- Thanh lệnh nổi phía dưới cùng (z-index: 40) -->
+  <div class="fixed left-2.5 right-2.5 md:left-4 md:right-[484px] lg:right-[524px] bottom-3 z-40 pointer-events-none" style="bottom: calc(var(--safe-bottom) + 0.75rem);">
+    <div class="glass-strong border border-white/15 rounded-3xl p-2 shadow-2xl pointer-events-auto flex items-center gap-2">
+      <button type="button" onclick="openProjectModal()" class="px-3 py-2.5 rounded-2xl bg-orange-500/20 hover:bg-orange-500/30 border border-orange-400/40 text-orange-200 text-xs font-bold flex items-center gap-1.5 flex-shrink-0" title="Nhập hoặc chọn dự án BĐS">
+        <span>🏢</span>
+        <span class="hidden sm:inline">Nhập BĐS</span>
+      </button>
+
+      <input id="quick-prompt-input" type="text" placeholder="Nhập nhanh tên dự án hoặc yêu cầu (VD: Vinhomes Grand Park căn góc)..." class="flex-1 min-w-0 px-3 py-2 rounded-2xl bg-slate-900/90 border border-white/10 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-orange-400" onkeydown="if(event.key==='Enter'){triggerQuickRun();}" />
+
+      <button type="button" id="btn-run-pipeline" onclick="triggerQuickRun()" class="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-orange-500 via-pink-500 to-purple-600 hover:brightness-110 active:scale-95 transition text-white text-xs sm:text-sm font-extrabold shadow-lg flex items-center gap-1.5 flex-shrink-0">
+        <span>▷</span>
+        <span id="btn-run-label">Chạy</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL 1: Nhập / Chọn dự án BĐS (z-index: 70) -->
+  <div id="re-modal" class="fixed inset-0 z-[70] hidden items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+    <div class="glass-strong border border-white/15 rounded-3xl w-full max-w-lg max-h-[88vh] overflow-y-auto p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div>
+          <h2 class="text-base font-extrabold text-white">Thiết lập Dự án Bất Động Sản</h2>
+          <p class="text-xs text-slate-400">Chọn nhanh dự án mẫu hoặc nhập thông tin chi tiết cho 4 phòng ban.</p>
+        </div>
+        <button type="button" onclick="closeProjectModal()" class="w-11 h-11 rounded-xl hover:bg-white/10 flex items-center justify-center text-slate-300 text-lg">✕</button>
+      </div>
+
+      <!-- Mẫu dự án nhanh -->
+      <div>
+        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Chọn nhanh dự án mẫu</div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <button type="button" onclick="fillPresetProject('vinhomes')" class="p-2.5 rounded-2xl bg-white/5 hover:bg-cyan-500/15 border border-white/10 hover:border-cyan-400/40 text-left transition">
+            <div class="text-xs font-bold text-cyan-200">Vinhomes Grand Park</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">TP. Thủ Đức • Đại đô thị</div>
+          </button>
+          <button type="button" onclick="fillPresetProject('thuthiem')" class="p-2.5 rounded-2xl bg-white/5 hover:bg-purple-500/15 border border-white/10 hover:border-purple-400/40 text-left transition">
+            <div class="text-xs font-bold text-purple-200">Thủ Thiêm Luxury</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">KĐT Thủ Thiêm • Hạng sang</div>
+          </button>
+          <button type="button" onclick="fillPresetProject('aquacity')" class="p-2.5 rounded-2xl bg-white/5 hover:bg-emerald-500/15 border border-white/10 hover:border-emerald-400/40 text-left transition">
+            <div class="text-xs font-bold text-emerald-200">Aqua City</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Biên Hòa • Sinh thái ven sông</div>
+          </button>
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-200 mb-1">Tên dự án / Phân khu</label>
+          <input id="re-name" type="text" placeholder="VD: The Beverly - Vinhomes Grand Park" class="w-full px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-white/15 text-sm text-white focus:outline-none focus:border-orange-400" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-200 mb-1">Vị trí / Khu vực</label>
+            <input id="re-location" type="text" placeholder="VD: P. Long Bình, TP. Thủ Đức, TP.HCM" class="w-full px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-white/15 text-sm text-white focus:outline-none focus:border-orange-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-200 mb-1">Khoảng giá &amp; Chính sách</label>
+            <input id="re-price" type="text" placeholder="VD: Từ 4.8 tỷ, chiết khấu 12%, hỗ trợ lãi suất 0%" class="w-full px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-white/15 text-sm text-white focus:outline-none focus:border-orange-400" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-200 mb-1">Pháp lý &amp; Điểm nhấn nổi bật</label>
+          <input id="re-legal" type="text" placeholder="VD: Sổ hồng từng căn, công viên 36ha, bến du thuyền, Vincom Mega Mall" class="w-full px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-white/15 text-sm text-white focus:outline-none focus:border-orange-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-200 mb-1">Chân dung khách hàng mục tiêu</label>
+          <input id="re-audience" type="text" placeholder="VD: Chuyên gia, gia đình trẻ thu nhập cao & nhà đầu tư trung hạn" class="w-full px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-white/15 text-sm text-white focus:outline-none focus:border-orange-400" />
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-white/10">
+        <button type="button" onclick="closeProjectModal()" class="px-4 py-2 rounded-2xl bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-semibold">Hủy</button>
+        <button type="button" onclick="saveAndRunProjectFromModal()" class="px-5 py-2 rounded-2xl bg-gradient-to-r from-orange-500 to-purple-600 hover:brightness-110 text-white text-xs font-extrabold shadow-lg">
+          Lưu &amp; Chạy 4 Phòng Ban
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Hướng dẫn Cài App PWA trên iPhone / iPad (z-index: 70) -->
+  <div id="pwa-modal" class="fixed inset-0 z-[70] hidden items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+    <div class="glass-strong border border-white/15 rounded-3xl w-full max-w-md p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div>
+          <h2 class="text-base font-extrabold text-white">Cài App lên iPhone &amp; iPad</h2>
+          <p class="text-xs text-slate-400">Chạy toàn màn hình độc lập như ứng dụng native.</p>
+        </div>
+        <button type="button" onclick="closePwaModal()" class="w-11 h-11 rounded-xl hover:bg-white/10 flex items-center justify-center text-slate-300 text-lg">✕</button>
+      </div>
+
+      <div id="pwa-standalone-banner" class="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 text-xs text-emerald-200 hidden">
+        Ứng dụng đang chạy ở chế độ Standalone trên màn hình chính.
+      </div>
+
+      <ol class="space-y-2.5 text-xs text-slate-200 list-decimal pl-4">
+        <li>Mở chính xác địa chỉ <strong class="text-cyan-300">https://quanglb1993.github.io/AgentAIbds/</strong> trên trình duyệt <strong>Safari</strong>.</li>
+        <li>Chạm vào biểu tượng <strong>Chia sẻ (Share)</strong> (ô vuông có mũi tên hướng lên).</li>
+        <li>Cuộn xuống và chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong>, sau đó bấm <strong>Thêm</strong>.</li>
+        <li>Lặp lại tương tự trên <strong>iPad Pro M1</strong> và <strong>iPhone 17 Pro Max</strong>, dùng chung mã phòng <strong class="text-emerald-300">BDS-VIP-2026</strong>.</li>
+      </ol>
+
+      <div class="flex justify-end pt-2">
+        <button type="button" onclick="closePwaModal()" class="px-4 py-2 rounded-2xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-100 text-xs font-bold">Đã hiểu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Đồng bộ phòng đa thiết bị (z-index: 70) -->
+  <div id="sync-modal" class="fixed inset-0 z-[70] hidden items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+    <div class="glass-strong border border-white/15 rounded-3xl w-full max-w-md p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div>
+          <h2 class="text-base font-extrabold text-white">Phòng Đồng Bộ Đa Thiết Bị</h2>
+          <p class="text-xs text-slate-400">Đồng bộ chiến dịch giữa iPhone, iPad và các tab trình duyệt.</p>
+        </div>
+        <button type="button" onclick="closeSyncModal()" class="w-11 h-11 rounded-xl hover:bg-white/10 flex items-center justify-center text-slate-300 text-lg">✕</button>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-200 mb-1">Mã phòng đồng bộ</label>
+        <input id="sync-room-input" type="text" value="BDS-VIP-2026" class="w-full px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-white/15 text-sm text-white font-mono focus:outline-none focus:border-emerald-400" />
+      </div>
+
+      <div class="p-3 rounded-2xl bg-slate-950/60 border border-white/10 space-y-1.5">
+        <div class="text-[11px] text-slate-400">Liên kết chia sẻ phòng hiện tại:</div>
+        <div id="share-room-url" class="text-xs text-emerald-300 font-mono break-all">https://quanglb1993.github.io/AgentAIbds/?room=BDS-VIP-2026</div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-2">
+        <button type="button" onclick="copyShareRoomLink()" class="px-3.5 py-2 rounded-2xl bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-semibold">
+          Sao chép link phòng
+        </button>
+        <button type="button" onclick="applyRoomChange()" class="px-4 py-2 rounded-2xl bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/50 text-emerald-100 text-xs font-extrabold">
+          Áp dụng phòng
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: Cài đặt Gemini API Key cục bộ trên thiết bị (z-index: 70) -->
+  <div id="apikey-modal" class="fixed inset-0 z-[70] hidden items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div class="glass-strong border border-amber-400/35 rounded-3xl w-full max-w-md p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div>
+          <h2 class="text-base font-extrabold text-amber-200">🔑 Cài đặt Gemini API Key</h2>
+          <p class="text-xs text-slate-400">Lưu riêng trên trình duyệt thiết bị, không ghi cứng vào mã nguồn GitHub.</p>
+        </div>
+        <button type="button" onclick="closeApiKeyModal()" class="w-11 h-11 rounded-xl hover:bg-white/10 flex items-center justify-center text-slate-300 text-lg">✕</button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-200 mb-1">Gemini API Key</label>
+          <input id="gemini-apikey-input" type="password" autocomplete="off" placeholder="Dán Gemini API Key của bạn vào đây..." class="w-full px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-white/15 text-sm text-white font-mono focus:outline-none focus:border-amber-400" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-200 mb-1">Mô hình Gemini</label>
+          <select id="gemini-model-select" class="w-full px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400">
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Mặc định - Nhanh &amp; tiết kiệm)</option>
+            <option value="gemini-2.5-flash">gemini-2.5-flash (Cân bằng chất lượng)</option>
+            <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Phản hồi nhanh)</option>
+          </select>
+        </div>
+
+        <div id="apikey-test-result" class="text-xs rounded-2xl px-3 py-2 bg-slate-950/70 border border-white/10 text-slate-300">
+          Chưa kiểm tra kết nối. Nếu chưa có Key, bạn vẫn có thể chạy mô phỏng mẫu ngay.
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-white/10 flex-wrap">
+        <button type="button" onclick="clearSavedApiKey()" class="px-3 py-2 rounded-2xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/30 text-red-200 text-xs font-semibold">
+          Xóa Key
+        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeApiKeyModal()" class="px-3.5 py-2 rounded-2xl bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-semibold">Đóng</button>
+          <button type="button" id="btn-save-test-key" onclick="saveAndTestApiKey()" class="px-4 py-2 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 hover:brightness-110 text-white text-xs font-extrabold shadow-lg">
+            Lưu &amp; Kiểm tra kết nối
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast thông báo & lớp nền ngăn kéo lịch sử -->
+  <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-[80] flex flex-col gap-2 pointer-events-none w-[90vw] max-w-sm"></div>
+  <div id="drawer-backdrop" onclick="toggleHistoryDrawer(false)" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[55] hidden"></div>
+
+  <script>
+    // =========================================================================
+    // 1. HẰNG SỐ LƯU TRỮ CỤC BỘ & DỮ LIỆU MẪU BẤT ĐỘNG SẢN
+    // =========================================================================
+    const STORAGE_KEY_API = 'bds_agent_gemini_key';
+    const STORAGE_KEY_MODEL = 'bds_agent_gemini_model';
+    const STORAGE_KEY_ROOM = 'bds_agent_room_code';
+    const STORAGE_PREFIX_CAMPAIGNS = 'bds_agent_campaigns_';
+    const DEFAULT_ROOM_CODE = 'BDS-VIP-2026';
+
+    const PRESET_PROJECTS = {
+      vinhomes: {
+        name: 'The Beverly - Vinhomes Grand Park',
+        location: 'P. Long Bình, TP. Thủ Đức, TP.HCM',
+        price: 'Từ 4.8 tỷ/căn • Chiết khấu 12% • Hỗ trợ lãi suất 0% 24 tháng',
+        legal: 'Pháp lý sổ hồng sở hữu lâu dài, công viên 36ha, Vincom Mega Mall, bến du thuyền',
+        audience: 'Gia đình trẻ thành đạt, chuyên gia khu công nghệ cao & nhà đầu tư trung hạn'
+      },
+      thuthiem: {
+        name: 'Thủ Thiêm Luxury Residences',
+        location: 'Khu đô thị mới Thủ Thiêm, TP. Thủ Đức, TP.HCM',
+        price: 'Từ 12.5 tỷ/căn • Bàn giao cao cấp • Thanh toán giãn tiến độ 30 tháng',
+        legal: 'Quy hoạch 1/500 đồng bộ, kết nối trực tiếp Quận 1 qua cầu Ba Son & hầm Thủ Thiêm',
+        audience: 'Doanh nhân, nhà đầu tư tài chính & khách hàng tìm kiếm bất động sản biểu tượng'
+      },
+      aquacity: {
+        name: 'Aqua City - Phân khu Đảo Phượng Hoàng',
+        location: 'Xã Long Hưng, TP. Biên Hòa, Đồng Nai',
+        price: 'Từ 6.2 tỷ/sản phẩm • Ưu đãi dòng tiền linh hoạt • Tặng gói cảnh quan',
+        legal: 'Khu đô thị sinh thái ven sông rộng lớn, hạ tầng kết nối Vành đai 3 & cao tốc Long Thành',
+        audience: 'Khách hàng mua second-home nghỉ dưỡng cuối tuần & nhà đầu tư đón hạ tầng vùng ven'
+      }
+    };
+
+    const AGENT_INFO = {
+      rd: {
+        title: 'Phòng R&D Bất Động Sản',
+        desc: 'Phân tích vị trí, pháp lý, tiềm năng sinh lời & chân dung khách hàng.'
+      },
+      mkt: {
+        title: 'Phòng Marketing Chiến Lược',
+        desc: 'Thông điệp định vị, chiến dịch bán hàng & kịch bản tư vấn chốt khách.'
+      },
+      social: {
+        title: 'Phòng Social Media',
+        desc: 'Bài đăng đa kênh (Facebook, Zalo, TikTok, YouTube), hook ngắn & hashtag.'
+      },
+      media: {
+        title: 'Media Studio',
+        desc: 'Kịch bản video 30s–60s / 5 phân cảnh, gợi ý hình ảnh & voiceover tiếng Việt.'
+      }
+    };
+
+    // Trạng thái ứng dụng
+    let geminiApiKey = '';
+    let geminiModel = 'gemini-3.5-flash-lite';
+    let currentRoomCode = DEFAULT_ROOM_CODE;
+    let campaigns = [];
+    let activeCampaignId = null;
+    let selectedAgentId = 'rd';
+    let isPipelineRunning = false;
+    let roomBroadcastChannel = null;
+
+    // Trạng thái phát Storyboard & Voiceover Media Studio
+    let mediaPlayTimer = null;
+    let mediaElapsedSec = 0;
+    let isMediaPlaying = false;
+    let currentSceneIndex = 0;
+
+    // Biến không gian 3D Three.js
+    let scene = null;
+    let camera = null;
+    let renderer = null;
+    let clock = null;
+    let buildingGroup = null;
+    let agentMeshes = {};
+    let gridHelper = null;
+    let camAngle = 0.65;
+
+    // =========================================================================
+    // 2. TIỆN ÍCH GIAO DIỆN, TOAST & LƯU TRỮ CỤC BỘ
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const colorMap = {
+        success: 'bg-emerald-950/95 border-emerald-400/50 text-emerald-100',
+        error: 'bg-rose-950/95 border-rose-400/50 text-rose-100',
+        info: 'bg-slate-900/95 border-cyan-400/40 text-slate-100'
+      };
+      const el = document.createElement('div');
+      el.className = `px-4 py-2.5 rounded-2xl border shadow-xl text-xs font-semibold backdrop-blur-md transition-all ${colorMap[type] || colorMap.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-6px)';
+        setTimeout(() => el.remove(), 220);
+      }, 2800);
+    }
+
+    function escapeHtml(text) {
+      return String(text || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function simpleMarkdownToHtml(md) {
+      const lines = String(md || '').split('\n');
+      let html = '';
+      let inList = false;
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) {
+          if (inList) {
+            html += '</ul>';
+            inList = false;
+          }
+          continue;
+        }
+        const formatted = escapeHtml(line).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+        if (line.startsWith('### ')) {
+          if (inList) {
+            html += '</ul>';
+            inList = false;
+          }
+          html += `<h3>${escapeHtml(line.slice(4))}</h3>`;
+        } else if (line.startsWith('- ') || line.startsWith('* ')) {
+          if (!inList) {
+            html += '<ul>';
+            inList = true;
+          }
+          html += `<li>${formatted.slice(2)}</li>`;
+        } else {
+          if (inList) {
+            html += '</ul>';
+            inList = false;
+          }
+          html += `<p>${formatted}</p>`;
+        }
+      }
+      if (inList) html += '</ul>';
+      return html || '<p>Chưa có nội dung.</p>';
+    }
+
+    function detectDeviceName() {
+      const ua = navigator.userAgent || '';
+      if (/iPad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+        return 'iPadOS Safari';
+      }
+      if (/iPhone/i.test(ua)) return 'iOS Safari';
+      if (/Android/i.test(ua)) return 'Android Browser';
+      return 'Desktop Web';
+    }
+
+    function loadSettingsFromStorage() {
+      try {
+        geminiApiKey = (localStorage.getItem(STORAGE_KEY_API) || '').trim();
+        geminiModel = localStorage.getItem(STORAGE_KEY_MODEL) || 'gemini-3.5-flash-lite';
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const roomFromUrl = (urlParams.get('room') || '').trim().toUpperCase();
+        const savedRoom = (localStorage.getItem(STORAGE_KEY_ROOM) || '').trim().toUpperCase();
+        currentRoomCode = roomFromUrl || savedRoom || DEFAULT_ROOM_CODE;
+        localStorage.setItem(STORAGE_KEY_ROOM, currentRoomCode);
+      } catch (e) {
+        geminiApiKey = '';
+        geminiModel = 'gemini-3.5-flash-lite';
+        currentRoomCode = DEFAULT_ROOM_CODE;
+      }
+      updateApiKeyBadgeUI();
+      updateRoomUI();
+    }
+
+    function loadCampaignsForRoom(roomCode) {
+      try {
+        const raw = localStorage.getItem(STORAGE_PREFIX_CAMPAIGNS + roomCode);
+        const parsed = raw ? JSON.parse(raw) : [];
+        campaigns = Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        campaigns = [];
+      }
+      if (campaigns.length > 0) {
+        if (!activeCampaignId || !campaigns.some(c => c.id === activeCampaignId)) {
+          activeCampaignId = campaigns[0].id;
+        }
+      } else {
+        activeCampaignId = null;
+      }
+      renderCampaignDrawer();
+      renderActiveCampaign();
+    }
+
+    function saveCampaignsForRoom(broadcast = true) {
+      try {
+        localStorage.setItem(STORAGE_PREFIX_CAMPAIGNS + currentRoomCode, JSON.stringify(campaigns));
+      } catch (e) {}
+      if (broadcast && roomBroadcastChannel) {
+        try {
+          roomBroadcastChannel.postMessage({
+            type: 'SYNC_CAMPAIGNS',
+            roomCode: currentRoomCode,
+            campaigns,
+            activeCampaignId,
+            ts: Date.now()
+          });
+        } catch (e) {}
+      }
+    }
+
+    function initRoomSyncListeners() {
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          if (roomBroadcastChannel) roomBroadcastChannel.close();
+          roomBroadcastChannel = new BroadcastChannel('bds_sync_' + currentRoomCode);
+          roomBroadcastChannel.onmessage = (event) => {
+            const data = event.data;
+            if (!data || data.roomCode !== currentRoomCode || !Array.isArray(data.campaigns)) return;
+            campaigns = data.campaigns;
+            if (data.activeCampaignId) activeCampaignId = data.activeCampaignId;
+            renderCampaignDrawer();
+            renderActiveCampaign();
+          };
+        }
+      } catch (e) {}
+
+      window.addEventListener('storage', (event) => {
+        if (event.key === STORAGE_PREFIX_CAMPAIGNS + currentRoomCode && event.newValue) {
+          try {
+            const parsed = JSON.parse(event.newValue);
+            if (Array.isArray(parsed)) {
+              campaigns = parsed;
+              if (!activeCampaignId && campaigns.length > 0) activeCampaignId = campaigns[0].id;
+              renderCampaignDrawer();
+              renderActiveCampaign();
+            }
+          } catch (e) {}
+        }
+      });
+    }
+
+    // =========================================================================
+    // 3. QUẢN LÝ GEMINI API KEY & KẾT NỐI TRỰC TIẾP
+    // =========================================================================
+    function updateApiKeyBadgeUI() {
+      const dot = document.getElementById('apikey-status-dot');
+      const modeBadge = document.getElementById('ai-mode-badge');
+      if (geminiApiKey) {
+        if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] flex-shrink-0';
+        if (modeBadge) {
+          modeBadge.textContent = `AI: ${geminiModel}`;
+          modeBadge.className = 'text-emerald-300 font-mono';
+        }
+      } else {
+        if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-red-500 flex-shrink-0';
+        if (modeBadge) {
+          modeBadge.textContent = 'Chế độ: Mô phỏng';
+          modeBadge.className = 'text-amber-300 font-mono';
+        }
+      }
+    }
+
+    function openApiKeyModal() {
+      const modal = document.getElementById('apikey-modal');
+      const input = document.getElementById('gemini-apikey-input');
+      const select = document.getElementById('gemini-model-select');
+      const resultBox = document.getElementById('apikey-test-result');
+      if (input) input.value = geminiApiKey || '';
+      if (select) select.value = geminiModel || 'gemini-3.5-flash-lite';
+      if (resultBox) {
+        resultBox.className = 'text-xs rounded-2xl px-3 py-2 bg-slate-950/70 border border-white/10 text-slate-300';
+        resultBox.textContent = geminiApiKey
+          ? 'Đã có API Key lưu trên thiết bị này. Bấm "Lưu & Kiểm tra kết nối" để xác thực.'
+          : 'Chưa có API Key. Bạn có thể dán Key hoặc đóng cửa sổ để chạy mô phỏng mẫu ngay.';
+      }
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+    }
+
+    function closeApiKeyModal() {
+      const modal = document.getElementById('apikey-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function clearSavedApiKey() {
+      geminiApiKey = '';
+      try {
+        localStorage.removeItem(STORAGE_KEY_API);
+      } catch (e) {}
+      const input = document.getElementById('gemini-apikey-input');
+      if (input) input.value = '';
+      updateApiKeyBadgeUI();
+      showToast('Đã xóa API Key khỏi thiết bị.', 'info');
+    }
+
+    async function saveAndTestApiKey() {
+      const input = document.getElementById('gemini-apikey-input');
+      const select = document.getElementById('gemini-model-select');
+      const btn = document.getElementById('btn-save-test-key');
+      const resultBox = document.getElementById('apikey-test-result');
+
+      const keyVal = (input ? input.value : '').trim();
+      const modelVal = (select ? select.value : 'gemini-3.5-flash-lite').trim();
+
+      geminiModel = modelVal || 'gemini-3.5-flash-lite';
+      geminiApiKey = keyVal;
+
+      try {
+        localStorage.setItem(STORAGE_KEY_MODEL, geminiModel);
+        if (geminiApiKey) localStorage.setItem(STORAGE_KEY_API, geminiApiKey);
+        else localStorage.removeItem(STORAGE_KEY_API);
+      } catch (e) {}
+
+      updateApiKeyBadgeUI();
+
+      if (!geminiApiKey) {
+        if (resultBox) {
+          resultBox.className = 'text-xs rounded-2xl px-3 py-2 bg-amber-950/60 border border-amber-400/30 text-amber-200';
+          resultBox.textContent = 'Đã lưu mô hình. Vì chưa nhập API Key nên ứng dụng sẽ chạy ở chế độ mô phỏng mẫu.';
+        }
+        showToast('Đã lưu cài đặt (chế độ mô phỏng).', 'info');
+        return;
+      }
+
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Đang kiểm tra...';
+      }
+      if (resultBox) {
+        resultBox.className = 'text-xs rounded-2xl px-3 py-2 bg-cyan-950/60 border border-cyan-400/30 text-cyan-200';
+        resultBox.textContent = `Đang kết nối tới ${geminiModel}...`;
+      }
+
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: 'Trả lời ngắn gọn: Sẵn sàng hỗ trợ bất động sản.' }] }]
+          })
+        });
+        if (!response.ok) {
+          const errText = await response.text();
+          throw new Error(`HTTP ${response.status}: ${errText.slice(0, 140)}`);
+        }
+        const data = await response.json();
+        const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || 'Kết nối thành công!';
+        if (resultBox) {
+          resultBox.className = 'text-xs rounded-2xl px-3 py-2 bg-emerald-950/70 border border-emerald-400/40 text-emerald-200';
+          resultBox.textContent = `Kết nối thành công (${geminiModel}): ${reply.trim()}`;
+        }
+        showToast('Kết nối Gemini API thành công!', 'success');
+      } catch (error) {
+        if (resultBox) {
+          resultBox.className = 'text-xs rounded-2xl px-3 py-2 bg-rose-950/70 border border-rose-400/40 text-rose-200';
+          resultBox.textContent = `Không kết nối được: ${error.message}. Bạn vẫn có thể chạy mô phỏng mẫu khi chưa có kết nối API.`;
+        }
+        showToast('Kiểm tra API Key chưa thành công.', 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Lưu & Kiểm tra kết nối';
+        }
+      }
+    }
+
+    // =========================================================================
+    // 4. ĐIỀU KHIỂN MODAL, NGĂN KÉO LỊCH SỬ & PHÒNG ĐỒNG BỘ
+    // =========================================================================
+    function toggleHistoryDrawer(forceState) {
+      const drawer = document.getElementById('history-drawer');
+      const backdrop = document.getElementById('drawer-backdrop');
+      if (!drawer || !backdrop) return;
+      const isOpen = !drawer.classList.contains('-translate-x-full');
+      const nextOpen = typeof forceState === 'boolean' ? forceState : !isOpen;
+      if (nextOpen) {
+        drawer.classList.remove('-translate-x-full');
+        backdrop.classList.remove('hidden');
+      } else {
+        drawer.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+    }
+
+    function toggleInspector() {
+      const panel = document.getElementById('inspector-panel');
+      if (!panel) return;
+      panel.classList.toggle('hidden');
+    }
+
+    function openProjectModal(presetData = null) {
+      const modal = document.getElementById('re-modal');
+      const active = presetData || getActiveCampaign()?.project || PRESET_PROJECTS.vinhomes;
+      document.getElementById('re-name').value = active.name || '';
+      document.getElementById('re-location').value = active.location || '';
+      document.getElementById('re-price').value = active.price || '';
+      document.getElementById('re-legal').value = active.legal || '';
+      document.getElementById('re-audience').value = active.audience || '';
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+    }
+
+    function closeProjectModal() {
+      const modal = document.getElementById('re-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function fillPresetProject(key) {
+      const preset = PRESET_PROJECTS[key];
+      if (!preset) return;
+      document.getElementById('re-name').value = preset.name;
+      document.getElementById('re-location').value = preset.location;
+      document.getElementById('re-price').value = preset.price;
+      document.getElementById('re-legal').value = preset.legal;
+      document.getElementById('re-audience').value = preset.audience;
+      showToast(`Đã điền mẫu: ${preset.name}`, 'info');
+    }
+
+    function saveAndRunProjectFromModal() {
+      const project = {
+        name: (document.getElementById('re-name').value || '').trim() || 'Dự án BĐS Cao Cấp',
+        location: (document.getElementById('re-location').value || '').trim() || 'TP. Hồ Chí Minh',
+        price: (document.getElementById('re-price').value || '').trim() || 'Liên hệ báo giá & chính sách ưu đãi',
+        legal: (document.getElementById('re-legal').value || '').trim() || 'Pháp lý minh bạch, hạ tầng kết nối thuận tiện',
+        audience: (document.getElementById('re-audience').value || '').trim() || 'Khách mua ở thực & nhà đầu tư'
+      };
+      closeProjectModal();
+      createOrUpdateCampaignAndRun(project);
+    }
+
+    function openPwaModal() {
+      const modal = document.getElementById('pwa-modal');
+      const standaloneBanner = document.getElementById('pwa-standalone-banner');
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      if (standaloneBanner) {
+        standaloneBanner.classList.toggle('hidden', !isStandalone);
+      }
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+    }
+
+    function closePwaModal() {
+      const modal = document.getElementById('pwa-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function updateRoomUI() {
+      const label = document.getElementById('sync-room-label');
+      const drawerRoom = document.getElementById('drawer-room-code');
+      const input = document.getElementById('sync-room-input');
+      const shareUrlEl = document.getElementById('share-room-url');
+      if (label) label.textContent = currentRoomCode;
+      if (drawerRoom) drawerRoom.textContent = currentRoomCode;
+      if (input) input.value = currentRoomCode;
+      if (shareUrlEl) {
+        shareUrlEl.textContent = `https://quanglb1993.github.io/AgentAIbds/?room=${encodeURIComponent(currentRoomCode)}`;
+      }
+    }
+
+    function openSyncModal() {
+      updateRoomUI();
+      const modal = document.getElementById('sync-modal');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+    }
+
+    function closeSyncModal() {
+      const modal = document.getElementById('sync-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function applyRoomChange() {
+      const input = document.getElementById('sync-room-input');
+      const nextRoom = ((input ? input.value : '') || DEFAULT_ROOM_CODE).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '-');
+      currentRoomCode = nextRoom || DEFAULT_ROOM_CODE;
+      try {
+        localStorage.setItem(STORAGE_KEY_ROOM, currentRoomCode);
+        const url = new URL(window.location.href);
+        url.searchParams.set('room', currentRoomCode);
+        window.history.replaceState({}, '', url.toString());
+      } catch (e) {}
+      updateRoomUI();
+      initRoomSyncListeners();
+      loadCampaignsForRoom(currentRoomCode);
+      closeSyncModal();
+      showToast(`Đã chuyển sang phòng ${currentRoomCode}`, 'success');
+    }
+
+    function copyShareRoomLink() {
+      const link = `https://quanglb1993.github.io/AgentAIbds/?room=${encodeURIComponent(currentRoomCode)}`;
+      try {
+        const temp = document.createElement('textarea');
+        temp.value = link;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        document.body.removeChild(temp);
+        showToast('Đã sao chép liên kết phòng đồng bộ!', 'success');
+      } catch (e) {
+        showToast(link, 'info');
+      }
+    }
+
+    // =========================================================================
+    // 5. QUẢN LÝ CHIẾN DỊCH & CHẠY 4 PHÒNG BAN (GEMINI API + MÔ PHỎNG DỰ PHÒNG)
+    // =========================================================================
+    function getActiveCampaign() {
+      return campaigns.find(c => c.id === activeCampaignId) || null;
+    }
+
+    function renderCampaignDrawer() {
+      const countEl = document.getElementById('project-count');
+      const listEl = document.getElementById('campaign-list');
+      if (countEl) countEl.textContent = String(campaigns.length);
+      if (!listEl) return;
+
+      if (campaigns.length === 0) {
+        listEl.innerHTML = '<div class="text-center text-xs text-slate-400 py-8">Chưa có chiến dịch BĐS nào trong phòng này.</div>';
+        return;
+      }
+
+      listEl.innerHTML = campaigns.map(c => {
+        const isActive = c.id === activeCampaignId;
+        return `
+          <div onclick="selectCampaign('${escapeHtml(c.id)}')" class="p-3 rounded-2xl border cursor-pointer transition ${isActive ? 'bg-orange-500/20 border-orange-400/50' : 'bg-white/5 border-white/10 hover:bg-white/10'}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white truncate">${escapeHtml(c.project?.name || 'Dự án BĐS')}</div>
+                <div class="text-[10px] text-slate-400 truncate mt-0.5">${escapeHtml(c.project?.location || '')}</div>
+              </div>
+              <button type="button" onclick="event.stopPropagation(); deleteCampaign('${escapeHtml(c.id)}')" class="px-2 py-1 rounded-lg text-[11px] text-rose-300 hover:bg-rose-500/20">Xóa</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectCampaign(id) {
+      activeCampaignId = id;
+      saveCampaignsForRoom(true);
+      renderCampaignDrawer();
+      renderActiveCampaign();
+      toggleHistoryDrawer(false);
+    }
+
+    function deleteCampaign(id) {
+      campaigns = campaigns.filter(c => c.id !== id);
+      if (activeCampaignId === id) {
+        activeCampaignId = campaigns.length > 0 ? campaigns[0].id : null;
+      }
+      saveCampaignsForRoom(true);
+      renderCampaignDrawer();
+      renderActiveCampaign();
+      showToast('Đã xóa chiến dịch.', 'info');
+    }
+
+    function selectAgent(agentId) {
+      if (!AGENT_INFO[agentId]) return;
+      selectedAgentId = agentId;
+
+      const panel = document.getElementById('inspector-panel');
+      if (panel && panel.classList.contains('hidden')) {
+        panel.classList.remove('hidden');
+      }
+
+      ['rd', 'mkt', 'social', 'media'].forEach(id => {
+        const tab = document.getElementById('tab-' + id);
+        if (!tab) return;
+        if (id === agentId) {
+          tab.className = 'py-2 px-2 rounded-2xl text-left transition border border-orange-400/60 bg-orange-500/20';
+        } else {
+          tab.className = 'py-2 px-2 rounded-2xl text-left transition border border-white/10 bg-white/5 hover:bg-white/10';
+        }
+      });
+
+      renderActiveCampaign();
+    }
+
+    function renderActiveCampaign() {
+      const campaign = getActiveCampaign();
+      const titleEl = document.getElementById('active-project-title');
+      const metaEl = document.getElementById('active-project-meta');
+      const pillEl = document.getElementById('pipeline-status-pill');
+      const roleTitleEl = document.getElementById('agent-role-title');
+      const roleDescEl = document.getElementById('agent-role-desc');
+      const bodyEl = document.getElementById('agent-output-body');
+      const mediaBoxEl = document.getElementById('media-studio-box');
+
+      const info = AGENT_INFO[selectedAgentId] || AGENT_INFO.rd;
+      if (roleTitleEl) roleTitleEl.textContent = info.title;
+      if (roleDescEl) roleDescEl.textContent = info.desc;
+
+      ['rd', 'mkt', 'social', 'media'].forEach(id => {
+        const st = campaign?.statuses?.[id] || 'Chờ lệnh';
+        const badge = document.getElementById('badge-' + id);
+        const sub = document.getElementById('tab-sub-' + id);
+        if (badge) badge.textContent = st;
+        if (sub) sub.textContent = st;
+      });
+
+      if (!campaign) {
+        if (titleEl) titleEl.textContent = 'Chưa có dự án — Bấm "Nhập BĐS" bên dưới';
+        if (metaEl) metaEl.textContent = 'Chọn dự án mẫu hoặc nhập thông tin để chạy 4 phòng ban AI.';
+        if (pillEl) pillEl.textContent = 'Sẵn sàng';
+        if (bodyEl) {
+          bodyEl.innerHTML = '<p>Chưa có dữ liệu phân tích. Bấm <strong>Nhập BĐS</strong> để chọn dự án mẫu hoặc nhập dự án mới, sau đó bấm <strong>▷ Chạy</strong>.</p>';
+        }
+        if (mediaBoxEl) mediaBoxEl.classList.add('hidden');
+        return;
+      }
+
+      if (titleEl) titleEl.textContent = campaign.project.name;
+      if (metaEl) metaEl.textContent = `${campaign.project.location} • ${campaign.project.price}`;
+      if (pillEl) pillEl.textContent = campaign.overallStatus || 'Hoàn tất';
+
+      const markdownText = campaign.outputs?.[selectedAgentId] || 'Chưa có kết quả cho phòng ban này.';
+      if (bodyEl) bodyEl.innerHTML = simpleMarkdownToHtml(markdownText);
+
+      if (mediaBoxEl) {
+        if (selectedAgentId === 'media') {
+          mediaBoxEl.classList.remove('hidden');
+          renderMediaStudio(campaign);
+        } else {
+          mediaBoxEl.classList.add('hidden');
+          stopMediaPlayback();
+        }
+      }
+    }
+
+    function buildSimulatedAgentContent(agentId, project) {
+      const name = project.name;
+      const loc = project.location;
+      const price = project.price;
+      const legal = project.legal;
+      const aud = project.audience;
+
+      if (agentId === 'rd') {
+        return `### Báo Cáo Nghiên Cứu R&D — ${name}
+- **Vị trí & Kết nối:** Tọa lạc tại **${loc}**, thuận lợi kết nối trục giao thông chính và khu vực phát triển lân cận.
+- **Pháp lý & Tiện ích:** ${legal}.
+- **Mặt bằng giá & Chính sách:** ${price} — phù hợp xây dựng bài toán tài chính rõ ràng cho khách hàng.
+- **Chân dung khách hàng:** ${aud}.`;
+      }
+      if (agentId === 'mkt') {
+        return `### Chiến Lược Marketing & Thông Điệp Định Vị — ${name}
+- **Thông điệp chủ đạo:** *"${name} — Chuẩn sống & giá trị bền vững tại ${loc}"*.
+- **Đòn bẩy thuyết phục:** Nhấn mạnh yếu tố ${legal} kết hợp chính sách ${price}.
+- **Kịch bản tư vấn 3 bước:** Khơi gợi nhu cầu thực tế/dòng tiền → Trình bày lợi thế nổi bật & chính sách → Mời tham quan thực tế / nhận bảng tính dòng tiền chi tiết.`;
+      }
+      if (agentId === 'social') {
+        return `### Bộ Bài Đăng Social Media — ${name}
+- **Facebook / Zalo:** Cơ hội sở hữu **${name}** (${loc}) với mức giá **${price}**. Điểm sáng: ${legal}. Liên hệ ngay để nhận thông tin chi tiết và lịch tham quan!
+- **Hook ngắn TikTok / Reels (3 giây đầu):** *"Vì sao khách hàng đang quan tâm phân khu ${name} tại ${loc}?"*
+- **Hashtag đề xuất:** #BatDongSan #DauTuBDS #AnCu #NhaDep #ThuThiem #Vinhomes #AquaCity`;
+      }
+      return `### Kịch Bản Media Studio (30s–60s / 5 Phân Cảnh) — ${name}
+- **Cảnh 1 (00s–09s):** Toàn cảnh kiến trúc **${name}** và không gian sống tại **${loc}**.
+- **Cảnh 2 (09s–18s):** Lợi thế kết nối, quy hoạch và tiện ích nổi bật (${legal}).
+- **Cảnh 3 (18s–27s):** Bài toán giá bán & chính sách ưu đãi (${price}).
+- **Cảnh 4 (27s–36s):** Góc nhìn dành cho nhóm khách hàng: **${aud}**.
+- **Cảnh 5 (36s–45s):** Kêu gọi hành động (CTA) đặt lịch tham quan & nhận tư vấn trực tiếp.
+
+**Voiceover tiếng Việt:**
+"Chào bạn, hôm nay chúng ta cùng khám phá dự án ${name} tại ${loc}. Với lợi thế ${legal} cùng mức giá và chính sách ${price}, đây là lựa chọn đáng cân nhắc cho ${aud}. Liên hệ ngay để nhận thông tin chi tiết và đặt lịch tham quan thực tế."`;
+    }
+
+    async function callGeminiForAgent(agentId, project) {
+      if (!geminiApiKey) {
+        return buildSimulatedAgentContent(agentId, project);
+      }
+
+      const systemPrompt = `Bạn là chuyên gia bất động sản Việt Nam làm việc trong hệ thống 4 phòng ban: R&D, Marketing, Social Media, Media Studio. Trả lời tiếng Việt mạch lạc, thực tế, dễ đọc, dùng định dạng ### tiêu đề và gạch đầu dòng -.`;
+      const userPrompt = `Dự án: ${project.name}
+Vị trí: ${project.location}
+Giá & Chính sách: ${project.price}
+Pháp lý & Tiện ích: ${project.legal}
+Khách hàng mục tiêu: ${project.audience}
+Phòng ban cần thực hiện: ${AGENT_INFO[agentId]?.title || agentId} (${AGENT_INFO[agentId]?.desc || ''}).`;
+
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: userPrompt }] }],
+          systemInstruction: { parts: [{ text: systemPrompt }] }
+        })
+      });
+
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) throw new Error('Phản hồi rỗng từ Gemini');
+      return text.trim();
+    }
+
+    async function runSingleAgent(agentId) {
+      const campaign = getActiveCampaign();
+      if (!campaign) {
+        openProjectModal(PRESET_PROJECTS.vinhomes);
+        return;
+      }
+      if (isPipelineRunning) {
+        showToast('Đang xử lý tác vụ, vui lòng đợi...', 'info');
+        return;
+      }
+
+      isPipelineRunning = true;
+      updateRunButtonState(true);
+      campaign.statuses[agentId] = 'Đang chạy...';
+      campaign.overallStatus = 'Đang chạy...';
+      renderActiveCampaign();
+
+      try {
+        const resultText = await callGeminiForAgent(agentId, campaign.project);
+        campaign.outputs[agentId] = resultText;
+        campaign.statuses[agentId] = 'Hoàn tất';
+        campaign.overallStatus = 'Hoàn tất';
+        if (agentId === 'media') {
+          campaign.mediaScenes = buildStoryboardScenes(campaign.project);
+        }
+        saveCampaignsForRoom(true);
+        renderCampaignDrawer();
+        renderActiveCampaign();
+        showToast(`Hoàn tất ${AGENT_INFO[agentId].title}`, 'success');
+      } catch (err) {
+        campaign.outputs[agentId] = buildSimulatedAgentContent(agentId, campaign.project) + `\n\n*(Lưu ý: Gặp lỗi kết nối API trực tiếp [${escapeHtml(err.message)}], đã xuất bản mô phỏng dự phòng).*`;
+        campaign.statuses[agentId] = 'Mô phỏng';
+        campaign.overallStatus = 'Hoàn tất (Mô phỏng)';
+        if (agentId === 'media') {
+          campaign.mediaScenes = buildStoryboardScenes(campaign.project);
+        }
+        saveCampaignsForRoom(true);
+        renderCampaignDrawer();
+        renderActiveCampaign();
+        showToast('API lỗi tạm thời — đã xuất bản mô phỏng dự phòng.', 'info');
+      } finally {
+        isPipelineRunning = false;
+        updateRunButtonState(false);
+      }
+    }
+
+    async function createOrUpdateCampaignAndRun(project) {
+      if (isPipelineRunning) {
+        showToast('Dây chuyền đang chạy...', 'info');
+        return;
+      }
+
+      isPipelineRunning = true;
+      updateRunButtonState(true);
+
+      const newId = 'cmp_' + Date.now();
+      const campaign = {
+        id: newId,
+        roomCode: currentRoomCode,
+        createdAt: Date.now(),
+        project,
+        overallStatus: 'Đang chạy 4 phòng...',
+        statuses: {
+          rd: 'Đang chạy...',
+          mkt: 'Chờ lệnh',
+          social: 'Chờ lệnh',
+          media: 'Chờ lệnh'
+        },
+        outputs: {
+          rd: '',
+          mkt: '',
+          social: '',
+          media: ''
+        },
+        mediaScenes: buildStoryboardScenes(project)
+      };
+
+      campaigns.unshift(campaign);
+      activeCampaignId = newId;
+      saveCampaignsForRoom(true);
+      renderCampaignDrawer();
+      renderActiveCampaign();
+
+      const order = ['rd', 'mkt', 'social', 'media'];
+      for (const id of order) {
+        campaign.statuses[id] = 'Đang chạy...';
+        renderActiveCampaign();
+        try {
+          campaign.outputs[id] = await callGeminiForAgent(id, project);
+          campaign.statuses[id] = geminiApiKey ? 'Hoàn tất' : 'Mô phỏng';
+        } catch (err) {
+          campaign.outputs[id] = buildSimulatedAgentContent(id, project) + `\n\n*(Đã dùng bản mô phỏng do lỗi kết nối API: ${escapeHtml(err.message)}).*`;
+          campaign.statuses[id] = 'Mô phỏng';
+        }
+        saveCampaignsForRoom(true);
+        renderActiveCampaign();
+      }
+
+      campaign.overallStatus = geminiApiKey ? 'Hoàn tất 4 phòng' : 'Hoàn tất (Mô phỏng)';
+      saveCampaignsForRoom(true);
+      renderCampaignDrawer();
+      renderActiveCampaign();
+
+      isPipelineRunning = false;
+      updateRunButtonState(false);
+      showToast('Đã hoàn tất phân tích & dựng kịch bản 4 phòng ban!', 'success');
+    }
+
+    function triggerQuickRun() {
+      const quickInput = document.getElementById('quick-prompt-input');
+      const typed = (quickInput ? quickInput.value : '').trim();
+      const active = getActiveCampaign();
+
+      if (typed) {
+        const base = active?.project || PRESET_PROJECTS.vinhomes;
+        const nextProject = {
+          name: typed,
+          location: base.location,
+          price: base.price,
+          legal: base.legal,
+          audience: base.audience
+        };
+        if (quickInput) quickInput.value = '';
+        createOrUpdateCampaignAndRun(nextProject);
+        return;
+      }
+
+      if (active?.project) {
+        createOrUpdateCampaignAndRun(active.project);
+      } else {
+        createOrUpdateCampaignAndRun(PRESET_PROJECTS.vinhomes);
+      }
+    }
+
+    function updateRunButtonState(running) {
+      const btn = document.getElementById('btn-run-pipeline');
+      const label = document.getElementById('btn-run-label');
+      if (btn) btn.disabled = running;
+      if (label) label.textContent = running ? 'Đang chạy...' : 'Chạy';
+    }
+
+    function copyCurrentAgentOutput() {
+      const campaign = getActiveCampaign();
+      const text = campaign?.outputs?.[selectedAgentId] || '';
+      if (!text) {
+        showToast('Chưa có nội dung để sao chép.', 'info');
+        return;
+      }
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('Đã sao chép nội dung phòng ban!', 'success');
+      } catch (e) {
+        showToast('Không thể sao chép tự động trên thiết bị này.', 'error');
+      }
+    }
+
+    // =========================================================================
+    // 6. MEDIA STUDIO: STORYBOARD 30S-60S, CANVAS MINH HỌA & VOICEOVER TIẾNG VIỆT
+    // =========================================================================
+    function buildStoryboardScenes(project) {
+      const name = project.name || 'Dự án BĐS';
+      const loc = project.location || 'TP.HCM';
+      const price = project.price || 'Chính sách hấp dẫn';
+      const legal = project.legal || 'Tiện ích & pháp lý nổi bật';
+      const aud = project.audience || 'Khách hàng & nhà đầu tư';
+
+      return [
+        {
+          title: 'Cảnh 1: Toàn cảnh dự án',
+          caption: `${name} — Không gian sống nổi bật tại ${loc}`,
+          voice: `Khám phá dự án ${name} tại ${loc}, nơi kiến trúc hiện đại hòa quyện cùng không gian sống chất lượng.`
+        },
+        {
+          title: 'Cảnh 2: Vị trí & tiện ích',
+          caption: legal,
+          voice: `Dự án sở hữu lợi thế ${legal}, giúp cư dân kết nối thuận tiện mỗi ngày.`
+        },
+        {
+          title: 'Cảnh 3: Giá trị & chính sách',
+          caption: price,
+          voice: `Mức giá và chính sách ${price} mở ra cơ hội sở hữu rõ ràng và linh hoạt.`
+        },
+        {
+          title: 'Cảnh 4: Khách hàng mục tiêu',
+          caption: `Phù hợp: ${aud}`,
+          voice: `Thiết kế và quy hoạch hướng tới ${aud}, tối ưu cả giá trị an cư lẫn đầu tư.`
+        },
+        {
+          title: 'Cảnh 5: Kêu gọi hành động',
+          caption: `Liên hệ tư vấn & đặt lịch tham quan ${name}`,
+          voice: `Liên hệ ngay hôm nay để nhận bảng thông tin chi tiết và đặt lịch tham quan dự án ${name}.`
+        }
+      ];
+    }
+
+    function getSelectedDurationSec() {
+      const sel = document.getElementById('video-duration-select');
+      return parseInt(sel ? sel.value : '45', 10) || 45;
+    }
+
+    function updateMediaDurationLabel() {
+      const totalSec = getSelectedDurationSec();
+      const label = document.getElementById('media-timer-label');
+      const secStr = String(Math.floor(mediaElapsedSec)).padStart(2, '0');
+      if (label) {
+        label.textContent = `Thời lượng: ${secStr}s / ${totalSec}s • Phân cảnh ${currentSceneIndex + 1}/5`;
+      }
+      drawStoryboardCanvas();
+    }
+
+    function drawStoryboardCanvas() {
+      const canvas = document.getElementById('storyboard-canvas');
+      if (!canvas) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(240, Math.floor(rect.width * dpr));
+      const h = Math.max(140, Math.floor(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const campaign = getActiveCampaign();
+      const scenes = campaign?.mediaScenes || buildStoryboardScenes(campaign?.project || PRESET_PROJECTS.vinhomes);
+      const sceneItem = scenes[currentSceneIndex] || scenes[0];
+
+      const grad = ctx.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, '#091124');
+      grad.addColorStop(0.55, '#171c3a');
+      grad.addColorStop(1, '#2b1628');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Vẽ hình khối kiến trúc minh họa trên canvas
+      const baseY = h * 0.78;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+      ctx.fillRect(w * 0.12, baseY - h * 0.38, w * 0.14, h * 0.38);
+      ctx.fillStyle = 'rgba(168, 85, 247, 0.22)';
+      ctx.fillRect(w * 0.29, baseY - h * 0.52, w * 0.18, h * 0.52);
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.24)';
+      ctx.fillRect(w * 0.50, baseY - h * 0.44, w * 0.15, h * 0.44);
+
+      // Thanh tiến trình phân cảnh
+      const totalSec = getSelectedDurationSec();
+      const progress = Math.min(1, mediaElapsedSec / totalSec);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillRect(0, h - 6 * dpr, w, 6 * dpr);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(0, h - 6 * dpr, w * progress, 6 * dpr);
+
+      // Phụ đề trên khung hình
+      ctx.fillStyle = '#fb923c';
+      ctx.font = `700 ${Math.round(12 * dpr)}px Inter, sans-serif`;
+      ctx.fillText(sceneItem.title.toUpperCase(), 16 * dpr, 26 * dpr);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = `600 ${Math.round(13 * dpr)}px Inter, sans-serif`;
+      const caption = sceneItem.caption || '';
+      ctx.fillText(caption.slice(0, 56), 16 * dpr, h - 18 * dpr);
+    }
+
+    function renderMediaStudio(campaign) {
+      const scenes = campaign.mediaScenes || buildStoryboardScenes(campaign.project);
+      campaign.mediaScenes = scenes;
+      const listEl = document.getElementById('storyboard-scenes-list');
+      if (listEl) {
+        listEl.innerHTML = scenes.map((sc, idx) => {
+          const active = idx === currentSceneIndex;
+          return `
+            <div onclick="jumpToScene(${idx})" class="p-2.5 rounded-xl border cursor-pointer transition ${active ? 'bg-orange-500/20 border-orange-400/50 text-white' : 'bg-slate-950/60 border-white/10 text-slate-300 hover:bg-white/5'}">
+              <div class="font-bold text-[11px] ${active ? 'text-orange-200' : 'text-slate-200'}">${escapeHtml(sc.title)}</div>
+              <div class="text-[11px] text-slate-300 mt-0.5">${escapeHtml(sc.caption)}</div>
+            </div>
+          `;
+        }).join('');
+      }
+      updateMediaDurationLabel();
+    }
+
+    function speakVietnameseText(text) {
+      try {
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = 'vi-VN';
+          utter.rate = 1.0;
+          const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+          const viVoice = voices.find(v => (v.lang || '').toLowerCase().startsWith('vi'));
+          if (viVoice) utter.voice = viVoice;
+          window.speechSynthesis.speak(utter);
+        }
+      } catch (e) {}
+    }
+
+    function jumpToScene(index) {
+      const campaign = getActiveCampaign();
+      const scenes = campaign?.mediaScenes || buildStoryboardScenes(campaign?.project || PRESET_PROJECTS.vinhomes);
+      currentSceneIndex = Math.max(0, Math.min(scenes.length - 1, index));
+      const totalSec = getSelectedDurationSec();
+      mediaElapsedSec = Math.floor((currentSceneIndex / scenes.length) * totalSec);
+      renderMediaStudio(campaign || { project: PRESET_PROJECTS.vinhomes, mediaScenes: scenes });
+      if (isMediaPlaying && scenes[currentSceneIndex]?.voice) {
+        speakVietnameseText(scenes[currentSceneIndex].voice);
+      }
+    }
+
+    function toggleMediaPlayback() {
+      if (isMediaPlaying) {
+        stopMediaPlayback();
+      } else {
+        startMediaPlayback();
+      }
+    }
+
+    function startMediaPlayback() {
+      stopMediaPlayback();
+      isMediaPlaying = true;
+      const btnText = document.getElementById('btn-play-media-text');
+      if (btnText) btnText.textContent = 'Tạm dừng';
+
+      const campaign = getActiveCampaign();
+      const scenes = campaign?.mediaScenes || buildStoryboardScenes(campaign?.project || PRESET_PROJECTS.vinhomes);
+      if (scenes[currentSceneIndex]?.voice) {
+        speakVietnameseText(scenes[currentSceneIndex].voice);
+      }
+
+      const totalSec = getSelectedDurationSec();
+      mediaPlayTimer = setInterval(() => {
+        mediaElapsedSec += 1;
+        const nextIdx = Math.min(scenes.length - 1, Math.floor((mediaElapsedSec / totalSec) * scenes.length));
+        if (nextIdx !== currentSceneIndex) {
+          currentSceneIndex = nextIdx;
+          if (scenes[currentSceneIndex]?.voice) {
+            speakVietnameseText(scenes[currentSceneIndex].voice);
+          }
+        }
+        renderMediaStudio(campaign || { project: PRESET_PROJECTS.vinhomes, mediaScenes: scenes });
+
+        if (mediaElapsedSec >= totalSec) {
+          stopMediaPlayback();
+        }
+      }, 1000);
+    }
+
+    function stopMediaPlayback() {
+      isMediaPlaying = false;
+      if (mediaPlayTimer) {
+        clearInterval(mediaPlayTimer);
+        mediaPlayTimer = null;
+      }
+      try {
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      } catch (e) {}
+      const btnText = document.getElementById('btn-play-media-text');
+      if (btnText) btnText.textContent = 'Phát Storyboard + Voice';
+    }
+
+    // =========================================================================
+    // 7. KHÔNG GIAN 3D BẤT ĐỘNG SẢN (THREE.JS BỌC TRY/CATCH AN TOÀN)
+    // =========================================================================
+    function init3DRealEstateScene() {
+      try {
+        const container = document.getElementById('canvas-container');
+        if (!container || typeof THREE === 'undefined') return;
+
+        const width = container.clientWidth || window.innerWidth || 390;
+        const height = container.clientHeight || window.innerHeight || 844;
+
+        scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x050816, 0.038);
+
+        camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 120);
+        camera.position.set(6.5, 4.8, 7.5);
+        camera.lookAt(0, 0.8, 0);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'default' });
+        renderer.setSize(width, height);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.domElement.style.pointerEvents = 'none';
+        container.appendChild(renderer.domElement);
+
+        const ambientLight = new THREE.AmbientLight(0x94a3b8, 0.85);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0x38bdf8, 0.95);
+        dirLight.position.set(6, 12, 8);
+        scene.add(dirLight);
+
+        const warmLight = new THREE.PointLight(0xf97316, 1.1, 18);
+        warmLight.position.set(-4, 3, 4);
+        scene.add(warmLight);
+
+        gridHelper = new THREE.GridHelper(28, 28, 0x1e293b, 0x0f172a);
+        gridHelper.position.y = -1.2;
+        scene.add(gridHelper);
+
+        // Cụm mô hình tháp & dự án bất động sản trung tâm
+        buildingGroup = new THREE.Group();
+        const mainTower = new THREE.Mesh(
+          new THREE.BoxGeometry(1.4, 3.2, 1.4),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0x0ea5e9, emissiveIntensity: 0.25, roughness: 0.35 })
+        );
+        mainTower.position.set(0, 0.4, 0);
+        buildingGroup.add(mainTower);
+
+        const sideTowerA = new THREE.Mesh(
+          new THREE.BoxGeometry(0.95, 2.1, 0.95),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0xa855f7, emissiveIntensity: 0.22, roughness: 0.4 })
+        );
+        sideTowerA.position.set(-1.75, -0.15, 0.4);
+        buildingGroup.add(sideTowerA);
+
+        const sideTowerB = new THREE.Mesh(
+          new THREE.BoxGeometry(1.05, 2.5, 0.95),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0xf97316, emissiveIntensity: 0.22, roughness: 0.4 })
+        );
+        sideTowerB.position.set(1.7, 0.05, -0.35);
+        buildingGroup.add(sideTowerB);
+
+        scene.add(buildingGroup);
+
+        // 4 khối đại diện cho 4 phòng ban quanh mô hình dự án
+        const stations = [
+          { id: 'rd', x: -2.4, z: -2.2, color: 0x22d3ee },
+          { id: 'mkt', x: 2.4, z: -2.2, color: 0xc084fc },
+          { id: 'social', x: 2.4, z: 2.2, color: 0x34d399 },
+          { id: 'media', x: -2.4, z: 2.2, color: 0xfb923c }
+        ];
+
+        stations.forEach(st => {
+          const mesh = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.36, 0),
+            new THREE.MeshStandardMaterial({ color: st.color, emissive: st.color, emissiveIntensity: 0.45, wireframe: false })
+          );
+          mesh.position.set(st.x, 0.55, st.z);
+          scene.add(mesh);
+          agentMeshes[st.id] = { mesh, baseX: st.x, baseZ: st.z };
+        });
+
+        clock = new THREE.Clock();
+
+        window.addEventListener('resize', () => {
+          try {
+            if (!renderer || !camera || !container) return;
+            const nw = container.clientWidth || window.innerWidth;
+            const nh = container.clientHeight || window.innerHeight;
+            camera.aspect = nw / nh;
+            camera.updateProjectionMatrix();
+            renderer.setSize(nw, nh);
+          } catch (e) {}
+        });
+
+        animate3DScene();
+      } catch (e) {
+        console.warn('3D WebGL fallback active:', e);
+      }
+    }
+
+    function resetCamera() {
+      camAngle = 0.65;
+      if (camera) {
+        camera.position.set(6.5, 4.8, 7.5);
+        camera.lookAt(0, 0.8, 0);
+      }
+      showToast('Đã đặt lại góc nhìn 3D.', 'info');
+    }
+
+    function animate3DScene() {
+      requestAnimationFrame(animate3DScene);
+      try {
+        if (!renderer || !scene || !camera || !clock) return;
+        const dt = clock.getDelta();
+        const elapsed = clock.getElapsedTime();
+
+        camAngle += dt * (isPipelineRunning ? 0.45 : 0.14);
+        const radius = 9.5;
+        camera.position.x = Math.cos(camAngle) * radius;
+        camera.position.z = Math.sin(camAngle) * radius;
+        camera.position.y = 4.6 + Math.sin(elapsed * 0.6) * 0.4;
+        camera.lookAt(0, 0.7, 0);
+
+        if (buildingGroup) {
+          buildingGroup.rotation.y = Math.sin(elapsed * 0.35) * 0.18;
+        }
+
+        const labelCoords = {
+          rd: new THREE.Vector3(-2.4, 1.35, -2.2),
+          mkt: new THREE.Vector3(2.4, 1.35, -2.2),
+          social: new THREE.Vector3(2.4, 1.35, 2.2),
+          media: new THREE.Vector3(-2.4, 1.35, 2.2)
+        };
+
+        const ww = window.innerWidth;
+        const wh = window.innerHeight;
+
+        ['rd', 'mkt', 'social', 'media'].forEach((id, idx) => {
+          const item = agentMeshes[id];
+          if (item && item.mesh) {
+            item.mesh.rotation.y += dt * (isPipelineRunning ? 2.6 : 0.8);
+            item.mesh.position.y = 0.55 + Math.sin(elapsed * 2.2 + idx) * 0.14;
+          }
+
+          const labelEl = document.getElementById('label-' + id);
+          if (labelEl && labelCoords[id]) {
+            const proj = labelCoords[id].clone().project(camera);
+            if (proj.z > 1) {
+              labelEl.style.opacity = '0';
+            } else {
+              labelEl.style.opacity = '1';
+              labelEl.style.left = `${(proj.x * 0.5 + 0.5) * ww}px`;
+              labelEl.style.top = `${(-proj.y * 0.5 + 0.5) * wh}px`;
+            }
+          }
+        });
+
+        renderer.render(scene, camera);
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 8. KHỞI TẠO ỨNG DỤNG
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      const deviceEl = document.getElementById('device-badge-text');
+      if (deviceEl) deviceEl.textContent = `Thiết bị: ${detectDeviceName()}`;
+
+      loadSettingsFromStorage();
+      initRoomSyncListeners();
+      loadCampaignsForRoom(currentRoomCode);
+      selectAgent('rd');
+      init3DRealEstateScene();
+      drawStoryboardCanvas();
+    });
+  </script>
+</body>
+</html>
