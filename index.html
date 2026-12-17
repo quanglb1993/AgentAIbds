@@ -1,0 +1,2253 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <!-- PWA Meta Tags for iPadOS / iOS -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="BĐS Agent 3D" />
+  <meta name="theme-color" content="#050816" />
+  <title>BĐS Agent 3D — Trung Tâm Marketing & Media Studio</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #050816;
+      color: #f8fafc;
+      overscroll-behavior: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      touch-action: none;
+    }
+    #canvas-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .glass {
+      background: rgba(10, 15, 32, 0.74);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .glass-strong {
+      background: rgba(8, 12, 26, 0.92);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+      border-radius: 9999px;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.65); }
+      70% { transform: scale(1); box-shadow: 0 0 0 12px rgba(249, 115, 22, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(249, 115, 22, 0); }
+    }
+    .animate-pulse-ring {
+      animation: pulseRing 1.5s infinite;
+    }
+    .agent-label-3d {
+      position: fixed;
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: transform 0.15s ease, opacity 0.2s ease;
+      z-index: 10;
+    }
+    .agent-label-3d:hover {
+      transform: translate(-50%, -108%) scale(1.04);
+    }
+    .report-content h3 {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #f1f5f9;
+      margin-top: 0.85rem;
+      margin-bottom: 0.35rem;
+    }
+    .report-content p {
+      margin-bottom: 0.5rem;
+      line-height: 1.6;
+    }
+    .report-content ul {
+      list-style-type: disc;
+      padding-left: 1.2rem;
+      margin-bottom: 0.6rem;
+    }
+    .report-content li {
+      margin-bottom: 0.28rem;
+      line-height: 1.55;
+    }
+    .report-content strong {
+      color: #ffffff;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body class="select-none">
+  <!-- 3D WebGL Canvas -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Floating Agent Labels (4 Departments) -->
+  <div id="labels-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden">
+    <div id="label-rd" onclick="selectAgent('rd')" class="agent-label-3d glass px-3 py-1.5 rounded-full flex items-center gap-2 shadow-lg border border-cyan-400/40">
+      <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+      <span class="text-xs font-semibold text-cyan-100 whitespace-nowrap">R&amp;D BĐS</span>
+      <span id="badge-rd" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-300">Chờ lệnh</span>
+    </div>
+    <div id="label-mkt" onclick="selectAgent('mkt')" class="agent-label-3d glass px-3 py-1.5 rounded-full flex items-center gap-2 shadow-lg border border-purple-400/40">
+      <span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>
+      <span class="text-xs font-semibold text-purple-100 whitespace-nowrap">Marketing</span>
+      <span id="badge-mkt" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-300">Chờ lệnh</span>
+    </div>
+    <div id="label-social" onclick="selectAgent('social')" class="agent-label-3d glass px-3 py-1.5 rounded-full flex items-center gap-2 shadow-lg border border-emerald-400/40">
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+      <span class="text-xs font-semibold text-emerald-100 whitespace-nowrap">Social Media</span>
+      <span id="badge-social" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-300">Chờ lệnh</span>
+    </div>
+    <div id="label-media" onclick="selectAgent('media')" class="agent-label-3d glass px-3 py-1.5 rounded-full flex items-center gap-2 shadow-lg border border-orange-400/50">
+      <span class="w-2.5 h-2.5 rounded-full bg-gradient-to-r from-orange-400 to-pink-500"></span>
+      <span class="text-xs font-semibold text-orange-100 whitespace-nowrap">Media Studio</span>
+      <span id="badge-media" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-300">Chờ lệnh</span>
+    </div>
+  </div>
+
+  <!-- Top Navigation Bar -->
+  <header class="fixed top-0 left-0 right-0 z-30 px-2.5 sm:px-4 pt-2.5 flex items-center justify-between gap-2 pointer-events-none" style="padding-top: calc(var(--safe-top) + 0.6rem);">
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <button onclick="toggleHistoryDrawer()" class="glass hover:bg-white/10 active:scale-95 transition p-2.5 rounded-2xl flex items-center gap-1.5 text-slate-100 shadow-lg" title="Lịch sử chiến dịch BĐS">
+        <svg class="w-5 h-5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <span class="hidden lg:inline text-xs font-semibold">Chiến dịch</span>
+        <span id="project-count" class="text-[10px] px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-bold">0</span>
+      </button>
+
+      <div class="glass px-3 py-2 rounded-2xl flex items-center gap-2 shadow-lg">
+        <div class="w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-orange-400 via-pink-500 to-cyan-400 shadow-[0_0_10px_#f97316]"></div>
+        <div>
+          <h1 class="text-xs sm:text-sm font-bold tracking-tight text-white leading-tight">BĐS Agent 3D</h1>
+          <p id="device-badge-text" class="text-[10px] text-slate-400 hidden sm:block">Đang nhận diện thiết bị...</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <!-- Sync Room & Online Devices Pill -->
+      <button onclick="openSyncModal()" class="glass hover:bg-white/10 active:scale-95 transition px-2.5 sm:px-3 py-2 rounded-2xl flex items-center gap-2 shadow-lg border border-emerald-500/25" title="Cài đặt Phòng Đồng Bộ iPad & iPhone">
+        <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse flex-shrink-0"></span>
+        <div class="text-left">
+          <div id="sync-room-label" class="text-[10px] sm:text-[11px] font-bold text-white leading-none">BDS-VIP-2026</div>
+          <div id="sync-devices-count" class="text-[9px] text-emerald-300 leading-tight mt-0.5">Đang kết nối...</div>
+        </div>
+      </button>
+
+      <!-- Install PWA App Button -->
+      <button onclick="openPwaModal()" class="py-2 px-2.5 sm:px-3 rounded-2xl bg-gradient-to-r from-cyan-500/25 to-blue-600/25 hover:from-cyan-500/35 hover:to-blue-600/35 border border-cyan-400/40 active:scale-95 transition text-cyan-100 text-[11px] sm:text-xs font-bold flex items-center gap-1.5 shadow-lg">
+        <svg class="w-4 h-4 text-cyan-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+        <span class="hidden sm:inline">Cài App iPad/iPhone</span>
+        <span class="sm:hidden">Cài App</span>
+      </button>
+
+      <button onclick="resetCamera()" class="glass hover:bg-white/10 active:scale-95 transition p-2.5 rounded-2xl text-slate-200 shadow-lg hidden sm:flex" title="Đặt lại góc nhìn 3D">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+      </button>
+
+      <button onclick="toggleInspector()" class="glass hover:bg-white/10 active:scale-95 transition p-2.5 rounded-2xl flex items-center gap-1.5 text-slate-100 shadow-lg" title="Mở/Đóng Bảng Phòng Ban">
+        <svg class="w-4 h-4 text-orange-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Collapsible Campaign History Drawer -->
+  <aside id="history-drawer" class="fixed top-0 left-0 bottom-0 w-[85vw] max-w-[320px] z-40 glass-strong shadow-2xl transform -translate-x-full transition-transform duration-300 ease-out flex flex-col" style="padding-top: calc(var(--safe-top) + 1rem); padding-bottom: calc(var(--safe-bottom) + 1rem);">
+    <div class="px-4 pb-3 border-b border-white/10 flex items-center justify-between">
+      <div>
+        <h2 class="text-sm font-bold text-white">Chiến dịch Bất Động Sản</h2>
+        <p class="text-[11px] text-slate-400">Phòng: <span id="drawer-room-code" class="text-cyan-300 font-mono">BDS-VIP-2026</span></p>
+      </div>
+      <button onclick="toggleHistoryDrawer(false)" class="p-2 rounded-xl hover:bg-white/10 text-slate-300">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <div class="p-3">
+      <button onclick="openRealEstateModal()" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-orange-500 via-pink-500 to-purple-600 hover:opacity-95 active:scale-[0.98] transition text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-lg shadow-orange-500/20">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+        Tạo chiến dịch BĐS mới
+      </button>
+    </div>
+
+    <div id="campaign-list" class="flex-1 overflow-y-auto custom-scroll px-3 space-y-2 pb-4"></div>
+
+    <div class="px-4 pt-3 border-t border-white/10 text-[11px] text-slate-400 flex items-center justify-between">
+      <span class="truncate">ID: <span id="user-id-display" class="text-slate-200 font-mono">...</span></span>
+    </div>
+  </aside>
+
+  <!-- Right Inspector Panel (iPad/Desktop) / Bottom Sheet (iPhone) -->
+  <section id="inspector-panel" class="fixed z-20 glass-strong shadow-2xl transition-all duration-300 ease-out flex flex-col
+    bottom-0 left-0 right-0 h-[62vh] rounded-t-3xl border-t border-white/15
+    md:top-20 md:right-4 md:bottom-24 md:left-auto md:w-[460px] lg:w-[500px] md:h-auto md:rounded-3xl md:border">
+
+    <!-- Mobile Drag Handle -->
+    <div onclick="toggleMobileSheetHeight()" class="md:hidden w-full py-2.5 flex flex-col items-center justify-center cursor-pointer">
+      <div class="w-12 h-1.5 rounded-full bg-slate-500/60"></div>
+    </div>
+
+    <!-- Active Project Header -->
+    <div class="px-4 pt-1 md:pt-4 pb-3 border-b border-white/10 flex items-start justify-between gap-2">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] uppercase tracking-wider font-bold text-orange-400">Dự án BĐS đang mở</span>
+          <span id="pipeline-progress-badge" class="hidden text-[10px] px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-300 font-semibold animate-pulse">Đang chạy 4 phòng ban...</span>
+        </div>
+        <h2 id="active-project-title" class="text-sm font-bold text-white truncate mt-0.5">Chưa có dự án — Bấm "Nhập BĐS" bên dưới</h2>
+      </div>
+      <button onclick="toggleInspector(false)" class="hidden md:flex p-1.5 rounded-xl hover:bg-white/10 text-slate-400 hover:text-white">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- 4 Department Tabs -->
+    <div class="px-2.5 py-2 grid grid-cols-4 gap-1.5 border-b border-white/10 bg-black/25">
+      <button id="tab-rd" onclick="selectAgent('rd')" class="py-2 px-1.5 rounded-xl text-[11px] font-semibold transition flex flex-col items-center gap-0.5 border border-cyan-500/60 bg-cyan-500/15 text-cyan-200">
+        <div class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>R&amp;D</span></div>
+        <span id="tab-status-rd" class="text-[9px] text-cyan-300/80">Chờ lệnh</span>
+      </button>
+
+      <button id="tab-mkt" onclick="selectAgent('mkt')" class="py-2 px-1.5 rounded-xl text-[11px] font-semibold transition flex flex-col items-center gap-0.5 border border-transparent bg-white/5 text-slate-300 hover:bg-white/10">
+        <div class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-purple-400"></span><span>Marketing</span></div>
+        <span id="tab-status-mkt" class="text-[9px] text-slate-400">Chờ lệnh</span>
+      </button>
+
+      <button id="tab-social" onclick="selectAgent('social')" class="py-2 px-1.5 rounded-xl text-[11px] font-semibold transition flex flex-col items-center gap-0.5 border border-transparent bg-white/5 text-slate-300 hover:bg-white/10">
+        <div class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>Social</span></div>
+        <span id="tab-status-social" class="text-[9px] text-slate-400">Chờ lệnh</span>
+      </button>
+
+      <button id="tab-media" onclick="selectAgent('media')" class="py-2 px-1.5 rounded-xl text-[11px] font-semibold transition flex flex-col items-center gap-0.5 border border-transparent bg-white/5 text-slate-300 hover:bg-white/10">
+        <div class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-orange-400"></span><span>Media</span></div>
+        <span id="tab-status-media" class="text-[9px] text-slate-400">Chờ lệnh</span>
+      </button>
+    </div>
+
+    <!-- Department Body Content -->
+    <div id="department-scroll-body" class="flex-1 overflow-y-auto custom-scroll p-4 select-text">
+      <div id="agent-role-banner" class="mb-3 p-3 rounded-2xl bg-cyan-500/10 border border-cyan-500/25">
+        <p id="agent-role-name" class="text-xs font-bold text-cyan-300">Phòng R&amp;D Bất Động Sản</p>
+        <p id="agent-role-desc" class="text-[11px] text-slate-300 mt-0.5">Phân tích vị trí, pháp lý, tiềm năng sinh lời &amp; chân dung khách hàng.</p>
+      </div>
+
+      <div id="agent-output-container" class="report-content text-sm text-slate-200 leading-relaxed"></div>
+    </div>
+
+    <!-- Bottom Action Bar -->
+    <div class="p-2.5 border-t border-white/10 bg-black/35 grid grid-cols-4 gap-2" style="padding-bottom: calc(var(--safe-bottom) + 0.65rem);">
+      <button onclick="speakCurrentReport()" class="py-2 px-2 rounded-xl bg-white/5 hover:bg-white/10 active:scale-95 transition text-slate-200 text-[11px] font-medium flex flex-col items-center justify-center gap-1">
+        <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+        <span id="speak-label">Đọc</span>
+      </button>
+
+      <button onclick="copyCurrentReport()" class="py-2 px-2 rounded-xl bg-white/5 hover:bg-white/10 active:scale-95 transition text-slate-200 text-[11px] font-medium flex flex-col items-center justify-center gap-1">
+        <svg class="w-4 h-4 text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+        <span>Copy</span>
+      </button>
+
+      <button id="btn-approve" onclick="toggleApproveCurrent()" class="py-2 px-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 active:scale-95 transition text-emerald-300 text-[11px] font-semibold flex flex-col items-center justify-center gap-1">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+        <span id="approve-label">Duyệt đăng</span>
+      </button>
+
+      <button onclick="regenerateCurrentAgent()" class="py-2 px-2 rounded-xl bg-white/5 hover:bg-white/10 active:scale-95 transition text-slate-200 text-[11px] font-medium flex flex-col items-center justify-center gap-1">
+        <svg class="w-4 h-4 text-orange-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        <span>Tạo lại</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- Floating Bottom Command Bar -->
+  <div class="fixed left-3 right-3 md:left-4 md:right-[484px] lg:right-[524px] bottom-4 z-30 pointer-events-none" style="bottom: calc(var(--safe-bottom) + 0.85rem);">
+    <div class="max-w-2xl mx-auto glass-strong p-2 rounded-2xl shadow-2xl border border-white/15 flex items-center gap-2 pointer-events-auto">
+      <button onclick="openRealEstateModal()" class="p-2.5 sm:px-3 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/30 active:scale-95 transition text-orange-300 text-xs font-semibold flex items-center gap-1.5 flex-shrink-0" title="Form thông tin dự án BĐS">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+        <span class="hidden sm:inline">Nhập BĐS</span>
+      </button>
+
+      <button id="btn-voice" onclick="toggleVoiceInput()" class="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 active:scale-95 transition text-cyan-400 flex-shrink-0" title="Nói lệnh bằng tiếng Việt">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
+      </button>
+
+      <input id="quick-prompt-input" type="text" placeholder="Nói hoặc nhập nhanh dự án BĐS..." class="flex-1 bg-transparent border-none outline-none text-sm text-white placeholder-slate-400 px-1 py-2 min-w-0" />
+
+      <button id="btn-run-pipeline" onclick="runQuickOrFormPipeline()" class="py-2.5 px-3.5 sm:px-4 rounded-xl bg-gradient-to-r from-orange-500 via-pink-500 to-purple-600 hover:opacity-95 active:scale-95 transition text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 flex-shrink-0 shadow-lg shadow-orange-500/25">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/></svg>
+        <span class="hidden sm:inline">Chạy 4 Phòng</span>
+        <span class="sm:hidden">Chạy</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL 1: Real Estate Project Input -->
+  <div id="re-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+    <div class="glass-strong w-full max-w-lg rounded-3xl border border-white/15 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+      <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-white">Thông Tin Dự Án Bất Động Sản</h3>
+          <p class="text-xs text-slate-400">Dữ liệu chuẩn giúp 4 phòng ban tạo nội dung &amp; video 30s+ có âm thanh</p>
+        </div>
+        <button onclick="closeRealEstateModal()" class="p-2 rounded-xl hover:bg-white/10 text-slate-300">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto custom-scroll space-y-3.5">
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Chọn nhanh 3 mẫu BĐS</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="applyPreset('thuthiem')" class="py-2 px-2 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-200 text-[11px] font-semibold transition">Căn hộ Thủ Thiêm</button>
+            <button onclick="applyPreset('datnen')" class="py-2 px-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-200 text-[11px] font-semibold transition">Đất nền ven đô</button>
+            <button onclick="applyPreset('bietthu')" class="py-2 px-2 rounded-xl bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/30 text-orange-200 text-[11px] font-semibold transition">Biệt thự nghỉ dưỡng</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Tên dự án *</label>
+            <input id="re-name" type="text" placeholder="VD: The OpusK Thủ Thiêm" class="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 focus:border-orange-400 outline-none text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Loại hình BĐS</label>
+            <input id="re-type" type="text" placeholder="VD: Căn hộ hạng sang / Đất nền" class="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 focus:border-orange-400 outline-none text-sm text-white" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Vị trí</label>
+            <input id="re-location" type="text" placeholder="VD: Thủ Thiêm, TP. Thủ Đức" class="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 focus:border-orange-400 outline-none text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Hotline tư vấn (Hiện cuối Video)</label>
+            <input id="re-hotline" type="text" placeholder="VD: 0909 888 999" class="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 focus:border-orange-400 outline-none text-sm text-white" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Giá bán &amp; Ưu đãi</label>
+          <input id="re-price" type="text" placeholder="VD: Từ 14 tỷ • Chiết khấu 8%, hỗ trợ lãi suất 0%" class="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 focus:border-orange-400 outline-none text-sm text-white" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Điểm nổi bật (Pháp lý, Tiện ích, View)</label>
+          <textarea id="re-usp" rows="2" placeholder="VD: View trực diện sông Sài Gòn, sổ hồng lâu dài, hồ bơi vô cực..." class="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 focus:border-orange-400 outline-none text-sm text-white resize-none"></textarea>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1.5">Tỷ lệ Video</label>
+            <div class="grid grid-cols-3 gap-1">
+              <button type="button" onclick="setModalAspect('9:16')" id="modal-ar-916" class="py-2 rounded-xl border border-orange-400 bg-orange-500/20 text-orange-200 text-[11px] font-semibold">9:16</button>
+              <button type="button" onclick="setModalAspect('1:1')" id="modal-ar-11" class="py-2 rounded-xl border border-white/10 bg-white/5 text-slate-300 text-[11px] font-semibold">1:1</button>
+              <button type="button" onclick="setModalAspect('16:9')" id="modal-ar-169" class="py-2 rounded-xl border border-white/10 bg-white/5 text-slate-300 text-[11px] font-semibold">16:9</button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1.5">Thời lượng Video</label>
+            <div class="grid grid-cols-3 gap-1">
+              <button type="button" onclick="setModalDuration(32)" id="modal-dur-32" class="py-2 rounded-xl border border-orange-400 bg-orange-500/20 text-orange-200 text-[11px] font-semibold">32s</button>
+              <button type="button" onclick="setModalDuration(45)" id="modal-dur-45" class="py-2 rounded-xl border border-white/10 bg-white/5 text-slate-300 text-[11px] font-semibold">45s</button>
+              <button type="button" onclick="setModalDuration(60)" id="modal-dur-60" class="py-2 rounded-xl border border-white/10 bg-white/5 text-slate-300 text-[11px] font-semibold">60s</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-4 border-t border-white/10 bg-black/30 flex items-center justify-end gap-2">
+        <button onclick="closeRealEstateModal()" class="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold">Đóng</button>
+        <button onclick="submitRealEstateForm()" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 via-pink-500 to-purple-600 text-white text-xs sm:text-sm font-bold shadow-lg shadow-orange-500/25">Chạy Toàn Bộ 4 Phòng Ban</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: PWA Install Guide for iPad Pro M1 & iPhone 17 Pro Max -->
+  <div id="pwa-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+    <div class="glass-strong w-full max-w-md rounded-3xl border border-cyan-500/30 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-2xl bg-gradient-to-tr from-orange-500 via-pink-500 to-cyan-400 flex items-center justify-center font-extrabold text-white text-sm shadow-lg">3D</div>
+          <div>
+            <h3 class="text-sm font-bold text-white">Cài App lên iPad &amp; iPhone</h3>
+            <p class="text-[11px] text-cyan-300">Chạy toàn màn hình (Full-screen App)</p>
+          </div>
+        </div>
+        <button onclick="closePwaModal()" class="p-2 rounded-xl hover:bg-white/10 text-slate-300">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-5 space-y-3.5 text-xs text-slate-200">
+        <div class="p-3 rounded-2xl bg-white/5 border border-white/10 flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-cyan-500/25 text-cyan-300 font-bold flex items-center justify-center flex-shrink-0">1</span>
+          <div>
+            <p class="font-bold text-white">Mở bằng trình duyệt Safari</p>
+            <p class="text-slate-400 mt-0.5">Mở đường dẫn ứng dụng này trên <strong>Safari</strong> của iPad Pro M1 và iPhone 17 Pro Max.</p>
+          </div>
+        </div>
+        <div class="p-3 rounded-2xl bg-white/5 border border-white/10 flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-cyan-500/25 text-cyan-300 font-bold flex items-center justify-center flex-shrink-0">2</span>
+          <div>
+            <p class="font-bold text-white">Bấm nút Chia sẻ (Share)</p>
+            <p class="text-slate-400 mt-0.5">Chạm vào biểu tượng <strong>Ô vuông có mũi tên hướng lên</strong> trên thanh công cụ Safari, sau đó cuộn xuống chọn <strong>"Thêm vào MH chính" (Add to Home Screen)</strong>.</p>
+          </div>
+        </div>
+        <div class="p-3 rounded-2xl bg-white/5 border border-white/10 flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-emerald-500/25 text-emerald-300 font-bold flex items-center justify-center flex-shrink-0">3</span>
+          <div>
+            <p class="font-bold text-white">Mở biểu tượng "BĐS Agent 3D"</p>
+            <p class="text-slate-400 mt-0.5">Ứng dụng sẽ xuất hiện ngoài màn hình chính như App gốc và <strong>tự động đồng bộ tức thì</strong> giữa iPad &amp; iPhone qua cùng Mã Phòng.</p>
+          </div>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 border-t border-white/10 bg-black/30 flex justify-end">
+        <button onclick="closePwaModal()" class="px-5 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs">Đã hiểu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Multi-Device Real-time Sync Room -->
+  <div id="sync-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+    <div class="glass-strong w-full max-w-md rounded-3xl border border-emerald-500/30 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold text-white">Đồng Bộ iPad Pro &amp; iPhone Thời Gian Thực</h3>
+          <p class="text-[11px] text-emerald-300">Nhập cùng Mã Phòng trên 2 máy để đồng bộ ngay</p>
+        </div>
+        <button onclick="closeSyncModal()" class="p-2 rounded-xl hover:bg-white/10 text-slate-300">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1.5">Mã Phòng Đồng Bộ hiện tại</label>
+          <div class="flex gap-2">
+            <input id="sync-room-input" type="text" value="BDS-VIP-2026" class="flex-1 px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 focus:border-emerald-400 outline-none text-sm font-mono font-bold text-emerald-200 uppercase" />
+            <button onclick="applyRoomCode()" class="px-4 py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold">Áp dụng</button>
+          </div>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-white/5 border border-white/10">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-200">Thiết bị đang Online trong phòng:</span>
+            <span id="modal-online-count" class="text-xs font-bold text-emerald-300">1 thiết bị</span>
+          </div>
+          <div id="modal-device-list" class="space-y-1.5 text-[11px] text-slate-300"></div>
+        </div>
+
+        <button onclick="copyShareRoomLink()" class="w-full py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold flex items-center justify-center gap-2">
+          <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+          Sao chép Link mở nhanh trên iPhone/iPad (?room=...)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container & Drawer Backdrop -->
+  <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none w-[90vw] max-w-sm"></div>
+  <div id="drawer-backdrop" onclick="toggleHistoryDrawer(false)" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-30 hidden"></div>
+
+  <!-- Main Module Script -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. PWA ICON & MANIFEST GENERATOR (iPadOS / iOS Home Screen)
+    // =========================================================================
+    function initPWA() {
+      try {
+        const iconCanvas = document.createElement('canvas');
+        iconCanvas.width = 512;
+        iconCanvas.height = 512;
+        const ictx = iconCanvas.getContext('2d');
+        const grad = ictx.createLinearGradient(0, 0, 512, 512);
+        grad.addColorStop(0, '#0f172a');
+        grad.addColorStop(0.5, '#1e1b4b');
+        grad.addColorStop(1, '#050816');
+        ictx.fillStyle = grad;
+        ictx.fillRect(0, 0, 512, 512);
+
+        const glow = ictx.createRadialGradient(256, 256, 30, 256, 256, 220);
+        glow.addColorStop(0, 'rgba(249, 115, 22, 0.85)');
+        glow.addColorStop(0.5, 'rgba(168, 85, 247, 0.35)');
+        glow.addColorStop(1, 'rgba(6, 182, 212, 0)');
+        ictx.fillStyle = glow;
+        ictx.fillRect(0, 0, 512, 512);
+
+        ictx.strokeStyle = '#38bdf8';
+        ictx.lineWidth = 14;
+        ictx.beginPath();
+        ictx.roundRect(48, 48, 416, 416, 96);
+        ictx.stroke();
+
+        ictx.fillStyle = '#ffffff';
+        ictx.font = '800 132px Inter, sans-serif';
+        ictx.textAlign = 'center';
+        ictx.textBaseline = 'middle';
+        ictx.fillText('BĐS', 256, 220);
+        ictx.fillStyle = '#fb923c';
+        ictx.font = '800 68px Inter, sans-serif';
+        ictx.fillText('AGENT 3D', 256, 332);
+
+        const iconDataUrl = iconCanvas.toDataURL('image/png');
+        const appleLink = document.createElement('link');
+        appleLink.rel = 'apple-touch-icon';
+        appleLink.href = iconDataUrl;
+        document.head.appendChild(appleLink);
+
+        const manifest = {
+          name: 'BĐS Agent 3D — Trung Tâm Marketing',
+          short_name: 'BĐS Agent 3D',
+          start_url: window.location.href,
+          display: 'standalone',
+          background_color: '#050816',
+          theme_color: '#050816',
+          icons: [{ src: iconDataUrl, sizes: '512x512', type: 'image/png' }]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+        const manLink = document.createElement('link');
+        manLink.rel = 'manifest';
+        manLink.href = URL.createObjectURL(blob);
+        document.head.appendChild(manLink);
+      } catch (e) {
+        console.warn('PWA init warning:', e);
+      }
+    }
+
+    function detectDeviceName() {
+      const ua = navigator.userAgent || '';
+      const isIPad = /iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isIPhone = /iPhone/.test(ua);
+      if (isIPad) return 'iPad Pro';
+      if (isIPhone) return 'iPhone';
+      if (/Android/.test(ua)) return 'Android';
+      return 'Desktop / Mac';
+    }
+
+    // =========================================================================
+    // 2. CONFIGURATION & GLOBAL STATE
+    // =========================================================================
+    const AGENT_META = {
+      rd: { id: 'rd', name: 'Phòng R&D Bất Động Sản', shortName: 'R&D BĐS', desc: 'Phân tích vị trí, pháp lý, tiềm năng sinh lời & chân dung khách hàng.', colorInt: 0x06b6d4, pos: { x: -3.6, y: 0, z: 1.4 } },
+      mkt: { id: 'mkt', name: 'Phòng Marketing Chiến Lược BĐS', shortName: 'Marketing', desc: 'Định vị sản phẩm, Big Idea & thông điệp chốt sales đột phá.', colorInt: 0xa855f7, pos: { x: -1.3, y: 0, z: -2.2 } },
+      social: { id: 'social', name: 'Phòng Social Media Đa Kênh', shortName: 'Social Media', desc: 'Nội dung chuẩn đăng tải cho Facebook, Zalo, YouTube & TikTok.', colorInt: 0x10b981, pos: { x: 1.3, y: 0, z: -2.2 } },
+      media: { id: 'media', name: 'Phòng Media Studio (Video 30s+ & Âm Thanh)', shortName: 'Media Studio', desc: 'Tạo ảnh BĐS, dựng Video 30s/45s/60s kèm Nhạc nền & Giọng đọc tiếng Việt.', colorInt: 0xf97316, pos: { x: 3.6, y: 0, z: 1.4 } }
+    };
+
+    const STATUS_LABELS = { idle: 'Chờ lệnh', working: 'Đang xử lý', done: 'Chờ duyệt', approved: 'Đã duyệt đăng', error: 'Lỗi' };
+
+    const RE_PRESETS = {
+      thuthiem: {
+        name: 'The OpusK Thủ Thiêm',
+        type: 'Căn hộ hạng sang',
+        location: 'Khu đô thị mới Thủ Thiêm, TP. Thủ Đức, TP.HCM',
+        hotline: '0909 888 999',
+        price: 'Từ 14 tỷ • Chiết khấu 8%, hỗ trợ lãi 0% 24 tháng',
+        usp: 'View trực diện sông Sài Gòn & Quận 1, sổ hồng lâu dài, hồ bơi vô cực tầng 40, nội thất châu Âu'
+      },
+      datnen: {
+        name: 'Eco Riverside Nhơn Trạch',
+        type: 'Đất nền ven đô sổ đỏ',
+        location: 'Mặt tiền Vành Đai 3, Nhơn Trạch, Đồng Nai',
+        hotline: '0918 666 888',
+        price: 'Từ 2.4 tỷ/nền 100m² • Thanh toán giãn 18 tháng',
+        usp: 'Sổ đỏ riêng từng nền, cách cầu Cát Lái 10 phút, hạ tầng hoàn thiện 100%, đón đầu sân bay Long Thành'
+      },
+      bietthu: {
+        name: 'Serenity Ocean Villa Hồ Tràm',
+        type: 'Biệt thự nghỉ dưỡng mặt biển',
+        location: 'Hồ Tràm, Bà Rịa - Vũng Tàu (90 phút từ TP.HCM)',
+        hotline: '0988 999 777',
+        price: 'Từ 18 tỷ/căn • Cam kết thuê lại 8%/năm trong 3 năm',
+        usp: 'Hồ bơi riêng từng căn, bãi biển riêng 1.2km, vận hành 5 sao quốc tế, kiến trúc nhiệt đới sang trọng'
+      }
+    };
+
+    const urlParams = new URLSearchParams(window.location.search);
+    let currentRoomCode = (urlParams.get('room') || 'BDS-VIP-2026').toUpperCase().trim();
+    const deviceLabel = detectDeviceName();
+    const deviceSessionId = 'dev_' + Math.random().toString(36).slice(2, 9);
+
+    let campaigns = [];
+    let onlineDevices = [];
+    let activeCampaignId = null;
+    let selectedAgentId = 'rd';
+    let selectedSocialTab = 'facebook';
+    let modalAspectRatio = '9:16';
+    let modalDurationSec = 32;
+    let isPipelineRunning = false;
+    let isSpeaking = false;
+
+    // Video & Audio Engine State
+    let videoAnimFrame = null;
+    let isVideoPlaying = false;
+    let isExportingVideo = false;
+    let bgmStyle = 'luxury'; // 'luxury' | 'viral' | 'resort' | 'custom'
+    let bgmVolume = 0.35;
+    let customBgmBuffer = null;
+    let voiceoverBuffer = null; // AudioBuffer from Gemini TTS, Mic recording, or Uploaded file
+    let voiceoverSourceLabel = 'Chưa tạo giọng đọc';
+    let isRecordingMic = false;
+    let micRecorder = null;
+    let micChunks = [];
+    let previewAudioCtx = null;
+    let previewBgmInterval = null;
+    let previewVoiceNode = null;
+
+    // Firebase state
+    let db = null, auth = null, currentUser = null;
+    let appId = typeof __app_id !== 'undefined' ? __app_id : 'ai-agent-3d-re-pro';
+    let isCloudConnected = false;
+    let unsubCampaigns = null;
+    let unsubPresence = null;
+    let presenceTimer = null;
+
+    // =========================================================================
+    // 3. FIREBASE REAL-TIME SYNC & DEVICE PRESENCE
+    // =========================================================================
+    async function initFirebase() {
+      const syncDot = document.getElementById('sync-dot');
+      const syncDevicesEl = document.getElementById('sync-devices-count');
+      const userIdDisplay = document.getElementById('user-id-display');
+      document.getElementById('device-badge-text').textContent = `Thiết bị: ${deviceLabel}`;
+      updateRoomLabelsUI();
+
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+          throw new Error('Local mode');
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        isCloudConnected = true;
+        syncDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] flex-shrink-0';
+        userIdDisplay.textContent = currentUser.uid;
+        subscribeToRoom(currentRoomCode);
+      } catch (e) {
+        isCloudConnected = false;
+        syncDot.className = 'w-2 h-2 rounded-full bg-cyan-400 flex-shrink-0';
+        syncDevicesEl.textContent = `Cục bộ • ${deviceLabel}`;
+        userIdDisplay.textContent = 'local-session';
+        renderCampaignList();
+        renderActiveCampaignUI();
+      }
+    }
+
+    function updateRoomLabelsUI() {
+      document.getElementById('sync-room-label').textContent = currentRoomCode;
+      document.getElementById('drawer-room-code').textContent = currentRoomCode;
+      document.getElementById('sync-room-input').value = currentRoomCode;
+    }
+
+    function subscribeToRoom(roomCode) {
+      if (!isCloudConnected || !currentUser || !db) return;
+      if (unsubCampaigns) unsubCampaigns();
+      if (unsubPresence) unsubPresence();
+      if (presenceTimer) clearInterval(presenceTimer);
+
+      // 1. Campaigns Listener (Rule 1 & 2: strict public path, filter in JS)
+      const campRef = collection(db, 'artifacts', appId, 'public', 'data', 're_sync_campaigns');
+      unsubCampaigns = onSnapshot(
+        campRef,
+        (snapshot) => {
+          const list = [];
+          snapshot.forEach((d) => {
+            const data = d.data();
+            if ((data.roomCode || 'BDS-VIP-2026') === roomCode) {
+              list.push({ id: d.id, ...data });
+            }
+          });
+          list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          campaigns = list;
+
+          if (!activeCampaignId && campaigns.length > 0) activeCampaignId = campaigns[0].id;
+          else if (activeCampaignId && !campaigns.find(c => c.id === activeCampaignId)) {
+            activeCampaignId = campaigns.length > 0 ? campaigns[0].id : null;
+          }
+
+          renderCampaignList();
+          renderActiveCampaignUI();
+          update3DStatesFromActiveCampaign();
+        },
+        (err) => console.error('Campaign snapshot error:', err)
+      );
+
+      // 2. Presence Heartbeat & Listener
+      const sendHeartbeat = async () => {
+        if (!currentUser || !db) return;
+        try {
+          const pRef = doc(db, 'artifacts', appId, 'public', 'data', 're_sync_presence', deviceSessionId);
+          await setDoc(pRef, {
+            roomCode,
+            device: deviceLabel,
+            uid: currentUser.uid,
+            lastSeen: Date.now()
+          }, { merge: true });
+        } catch (e) {}
+      };
+      sendHeartbeat();
+      presenceTimer = setInterval(sendHeartbeat, 20000);
+
+      const presRef = collection(db, 'artifacts', appId, 'public', 'data', 're_sync_presence');
+      unsubPresence = onSnapshot(
+        presRef,
+        (snapshot) => {
+          const now = Date.now();
+          const active = [];
+          snapshot.forEach((d) => {
+            const p = d.data();
+            if (p.roomCode === roomCode && now - (p.lastSeen || 0) < 60000) {
+              active.push({ id: d.id, ...p });
+            }
+          });
+          onlineDevices = active.length > 0 ? active : [{ id: deviceSessionId, device: deviceLabel }];
+          document.getElementById('sync-devices-count').textContent = `${onlineDevices.length} thiết bị Online`;
+          document.getElementById('modal-online-count').textContent = `${onlineDevices.length} thiết bị`;
+          document.getElementById('modal-device-list').innerHTML = onlineDevices.map(dev => `
+            <div class="flex items-center justify-between py-1 px-2 rounded-lg bg-black/30">
+              <span class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-emerald-400"></span>${dev.device}</span>
+              <span class="text-[10px] text-slate-400">${dev.id === deviceSessionId ? 'Máy này' : 'Đang đồng bộ'}</span>
+            </div>
+          `).join('');
+        },
+        (err) => console.error('Presence error:', err)
+      );
+    }
+
+    function applyRoomCode() {
+      const val = document.getElementById('sync-room-input').value.trim().toUpperCase().replace(/[^A-Z0-9-_]/g, '');
+      if (!val) return showToast('Vui lòng nhập Mã Phòng hợp lệ', 'info');
+      currentRoomCode = val;
+      activeCampaignId = null;
+      updateRoomLabelsUI();
+      if (isCloudConnected) subscribeToRoom(currentRoomCode);
+      closeSyncModal();
+      showToast(`Đã chuyển sang phòng đồng bộ: ${currentRoomCode}`, 'success');
+    }
+
+    function copyShareRoomLink() {
+      const base = window.location.href.split('?')[0];
+      const shareUrl = `${base}?room=${encodeURIComponent(currentRoomCode)}`;
+      copyTextDirectly(shareUrl, `Đã copy link phòng ${currentRoomCode}! Dán vào Safari trên máy kia.`);
+    }
+
+    function compressDataUrl(dataUrl, maxWidth = 720, quality = 0.72) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxWidth / img.width);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      });
+    }
+
+    async function saveCampaignToCloud(campaign) {
+      campaign.roomCode = currentRoomCode;
+      const idx = campaigns.findIndex(c => c.id === campaign.id);
+      if (idx >= 0) campaigns[idx] = campaign;
+      else campaigns.unshift(campaign);
+
+      renderCampaignList();
+      renderActiveCampaignUI();
+      update3DStatesFromActiveCampaign();
+
+      if (!isCloudConnected || !currentUser || !db) return;
+      try {
+        const docRef = doc(db, 'artifacts', appId, 'public', 'data', 're_sync_campaigns', campaign.id);
+        await setDoc(docRef, campaign, { merge: true });
+      } catch (e) {
+        console.error('Save error:', e);
+      }
+    }
+
+    async function deleteCampaignFromCloud(id) {
+      campaigns = campaigns.filter(c => c.id !== id);
+      if (activeCampaignId === id) activeCampaignId = campaigns.length > 0 ? campaigns[0].id : null;
+      renderCampaignList();
+      renderActiveCampaignUI();
+      update3DStatesFromActiveCampaign();
+
+      if (!isCloudConnected || !currentUser || !db) return;
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 're_sync_campaigns', id));
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 4. GEMINI APIs: TEXT, IMAGE & VIETNAMESE TTS AUDIO
+    // =========================================================================
+    async function callGeminiText(systemPrompt, userPrompt, jsonSchema = null) {
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+      const payload = {
+        contents: [{ parts: [{ text: userPrompt }] }],
+        systemInstruction: { parts: [{ text: systemPrompt }] }
+      };
+      if (jsonSchema) {
+        payload.generationConfig = { responseMimeType: "application/json", responseSchema: jsonSchema };
+      }
+
+      const delays = [1000, 2000, 4000];
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const res = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) throw new Error('Empty response');
+          return jsonSchema ? JSON.parse(text) : text;
+        } catch (err) {
+          if (attempt < delays.length) await new Promise(r => setTimeout(r, delays[attempt]));
+          else throw err;
+        }
+      }
+    }
+
+    async function callGeminiImage(promptText, aspectRatio = '9:16') {
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
+      const payload = {
+        contents: [{ role: 'user', parts: [{ text: promptText }] }],
+        generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio } }
+      };
+
+      const delays = [1500, 3000];
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const res = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+          if (!res.ok) throw new Error(`Image HTTP ${res.status}`);
+          const result = await res.json();
+          const part = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+          if (!part) throw new Error('No image');
+          const rawUrl = `data:${part.inlineData.mimeType || 'image/png'};base64,${part.inlineData.data}`;
+          return await compressDataUrl(rawUrl, 768, 0.78);
+        } catch (err) {
+          if (attempt < delays.length) await new Promise(r => setTimeout(r, delays[attempt]));
+          else throw err;
+        }
+      }
+    }
+
+    // Gemini TTS: Returns decoded AudioBuffer directly for Web Audio mixing!
+    async function generateVietnameseAIVoiceover() {
+      const camp = getActiveCampaign();
+      if (!camp) return showToast('Chưa có dự án BĐS', 'info');
+      const script = camp.agents?.media?.voiceScript || '';
+      if (!script) return showToast('Chưa có kịch bản lời bình tiếng Việt', 'info');
+
+      const btn = document.getElementById('btn-gen-tts');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang tạo giọng AI...'; }
+
+      try {
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+        const payload = {
+          contents: [{ parts: [{ text: `Đọc truyền cảm, chuyên nghiệp bằng tiếng Việt như MC bất động sản cao cấp:\n${script}` }] }],
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } }
+            }
+          },
+          model: "gemini-2.5-flash-preview-tts"
+        };
+
+        const res = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
+        const result = await res.json();
+        const part = result?.candidates?.[0]?.content?.parts?.[0];
+        const audioData = part?.inlineData?.data;
+        const mimeType = part?.inlineData?.mimeType || 'audio/L16;rate=24000';
+        if (!audioData) throw new Error('Không có dữ liệu âm thanh');
+
+        const rateMatch = mimeType.match(/rate=(\d+)/);
+        const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+
+        // Decode base64 PCM16 signed -> AudioBuffer
+        const binaryStr = atob(audioData);
+        const bytes = new Uint8Array(binaryStr.length);
+        for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
+        const pcm16 = new Int16Array(bytes.buffer);
+
+        const tempCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const audioBuf = tempCtx.createBuffer(1, pcm16.length, sampleRate);
+        const channel = audioBuf.getChannelData(0);
+        for (let i = 0; i < pcm16.length; i++) {
+          channel[i] = pcm16[i] / 32768.0;
+        }
+        await tempCtx.close();
+
+        voiceoverBuffer = audioBuf;
+        voiceoverSourceLabel = `Giọng AI Tiếng Việt (${audioBuf.duration.toFixed(1)}s)`;
+        renderActiveCampaignUI();
+        showToast(`Đã tạo giọng đọc AI tiếng Việt (${audioBuf.duration.toFixed(1)}s)!`, 'success');
+      } catch (err) {
+        console.error('TTS error:', err);
+        showToast('Không thể tạo giọng AI lúc này. Bạn có thể dùng nút "Thu âm Mic" dự phòng!', 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🎙 Tạo Giọng AI Tiếng Việt'; }
+      }
+    }
+
+    // Mic Recording for custom Vietnamese voiceover on iPad/iPhone
+    async function toggleMicVoiceoverRecord() {
+      const btn = document.getElementById('btn-mic-rec');
+      if (isRecordingMic && micRecorder) {
+        micRecorder.stop();
+        isRecordingMic = false;
+        if (btn) btn.textContent = '🔴 Thu âm Mic';
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        micChunks = [];
+        micRecorder = new MediaRecorder(stream);
+        micRecorder.ondataavailable = (e) => { if (e.data.size > 0) micChunks.push(e.data); };
+        micRecorder.onstop = async () => {
+          stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(micChunks, { type: micRecorder.mimeType || 'audio/webm' });
+          const arrayBuf = await blob.arrayBuffer();
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          voiceoverBuffer = await ctx.decodeAudioData(arrayBuf);
+          await ctx.close();
+          voiceoverSourceLabel = `Giọng thu âm Mic (${voiceoverBuffer.duration.toFixed(1)}s)`;
+          renderActiveCampaignUI();
+          showToast(`Đã lưu giọng thu âm (${voiceoverBuffer.duration.toFixed(1)}s) để trộn vào Video!`, 'success');
+        };
+        micRecorder.start();
+        isRecordingMic = true;
+        if (btn) btn.textContent = '⏹ Dừng thu âm';
+        showToast('Đang thu âm giọng của bạn... Đọc theo kịch bản bên dưới rồi bấm Dừng!', 'info');
+      } catch (e) {
+        showToast('Vui lòng cấp quyền Micro cho Safari để thu âm', 'error');
+      }
+    }
+
+    async function handleAudioUpload(inputEl, targetType) {
+      const file = inputEl.files?.[0];
+      if (!file) return;
+      try {
+        const arrayBuf = await file.arrayBuffer();
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const decoded = await ctx.decodeAudioData(arrayBuf);
+        await ctx.close();
+        if (targetType === 'bgm') {
+          customBgmBuffer = decoded;
+          bgmStyle = 'custom';
+          showToast(`Đã nạp nhạc nền: ${file.name}`, 'success');
+        } else {
+          voiceoverBuffer = decoded;
+          voiceoverSourceLabel = `File: ${file.name.slice(0, 18)} (${decoded.duration.toFixed(1)}s)`;
+          showToast(`Đã nạp file giọng đọc (${decoded.duration.toFixed(1)}s)`, 'success');
+        }
+        renderActiveCampaignUI();
+      } catch (e) {
+        showToast('Không thể giải mã file âm thanh này', 'error');
+      }
+    }
+
+    // =========================================================================
+    // 5. PROCEDURAL WEB AUDIO SYNTHESIZER (3 ROYALTY-FREE BGM TRACKS)
+    // =========================================================================
+    function startProceduralBGM(audioCtx, destNode, style, volume) {
+      const masterGain = audioCtx.createGain();
+      masterGain.gain.value = volume;
+      masterGain.connect(destNode);
+
+      // If custom uploaded MP3/M4A is selected
+      if (style === 'custom' && customBgmBuffer) {
+        const src = audioCtx.createBufferSource();
+        src.buffer = customBgmBuffer;
+        src.loop = true;
+        src.connect(masterGain);
+        src.start(0);
+        return () => { try { src.stop(); } catch (e) {} };
+      }
+
+      let step = 0;
+      const chordsLuxury = [[261.63, 329.63, 392.00, 493.88], [220.00, 261.63, 329.63, 392.00], [174.61, 220.00, 261.63, 329.63], [196.00, 246.94, 293.66, 392.00]];
+      const chordsViral = [[293.66, 349.23, 440.00], [233.08, 293.66, 349.23], [261.63, 329.63, 392.00], [220.00, 261.63, 329.63]];
+      const chordsResort = [[196.00, 246.94, 293.66, 369.99], [164.81, 196.00, 246.94, 293.66], [130.81, 196.00, 246.94, 329.63], [146.83, 220.00, 293.66, 369.99]];
+
+      const intervalMs = style === 'viral' ? 360 : (style === 'resort' ? 900 : 720);
+
+      const triggerNote = () => {
+        const now = audioCtx.currentTime;
+        const chordList = style === 'viral' ? chordsViral : (style === 'resort' ? chordsResort : chordsLuxury);
+        const chord = chordList[Math.floor(step / 4) % chordList.length];
+
+        // Warm Pad / Piano chord on beat 0
+        if (step % 4 === 0) {
+          chord.forEach((freq) => {
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = style === 'viral' ? 'triangle' : 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.linearRampToValueAtTime(style === 'viral' ? 0.12 : 0.14, now + 0.08);
+            g.gain.exponentialRampToValueAtTime(0.001, now + (intervalMs * 3.8) / 1000);
+            osc.connect(g);
+            g.connect(masterGain);
+            osc.start(now);
+            osc.stop(now + (intervalMs * 4) / 1000);
+          });
+        }
+
+        // Arpeggio / Melody sparkle
+        const melFreq = chord[step % chord.length] * 2;
+        const melOsc = audioCtx.createOscillator();
+        const melG = audioCtx.createGain();
+        melOsc.type = style === 'resort' ? 'sine' : 'triangle';
+        melOsc.frequency.setValueAtTime(melFreq, now);
+        melG.gain.setValueAtTime(0.001, now);
+        melG.gain.linearRampToValueAtTime(0.08, now + 0.02);
+        melG.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        melOsc.connect(melG);
+        melG.connect(masterGain);
+        melOsc.start(now);
+        melOsc.stop(now + 0.5);
+
+        // Soft Kick for Viral TikTok Beat
+        if (style === 'viral' && step % 2 === 0) {
+          const kickOsc = audioCtx.createOscillator();
+          const kickG = audioCtx.createGain();
+          kickOsc.type = 'sine';
+          kickOsc.frequency.setValueAtTime(140, now);
+          kickOsc.frequency.exponentialRampToValueAtTime(42, now + 0.12);
+          kickG.gain.setValueAtTime(0.35, now);
+          kickG.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          kickOsc.connect(kickG);
+          kickG.connect(masterGain);
+          kickOsc.start(now);
+          kickOsc.stop(now + 0.18);
+        }
+        step++;
+      };
+
+      triggerNote();
+      const timerId = setInterval(triggerNote, intervalMs);
+      return () => clearInterval(timerId);
+    }
+
+    // =========================================================================
+    // 6. 4-DEPARTMENT PIPELINE (R&D -> MKT -> SOCIAL -> MEDIA 30S+)
+    // =========================================================================
+    function getActiveCampaign() {
+      return campaigns.find(c => c.id === activeCampaignId) || null;
+    }
+
+    function buildProjectBrief(proj) {
+      return `Dự án: ${proj.name} (${proj.type || 'Bất động sản'})\nVị trí: ${proj.location || 'TP.HCM / Việt Nam'}\nGiá & Ưu đãi: ${proj.price || 'Liên hệ nhận bảng giá'}\nHotline: ${proj.hotline || '0909 888 999'}\nĐiểm nổi bật: ${proj.usp || 'Vị trí đắc địa, pháp lý chuẩn, tiềm năng sinh lời cao'}`;
+    }
+
+    async function runFullPipeline(projectData) {
+      if (isPipelineRunning) return showToast('Dây chuyền 4 phòng ban đang chạy...', 'info');
+      isPipelineRunning = true;
+      updateRunButtonUI(true);
+
+      const newCamp = {
+        id: 're_' + Date.now(),
+        roomCode: currentRoomCode,
+        title: projectData.name,
+        project: projectData,
+        aspectRatio: projectData.aspectRatio || modalAspectRatio || '9:16',
+        videoDuration: projectData.videoDuration || modalDurationSec || 32,
+        createdAt: Date.now(),
+        agents: {
+          rd: { status: 'working', output: '' },
+          mkt: { status: 'idle', output: '' },
+          social: { status: 'idle', channels: { facebook: '', zalo: '', youtube: '', tiktok: '' } },
+          media: { status: 'idle', images: [], scenes: [], voiceScript: '' }
+        }
+      };
+
+      activeCampaignId = newCamp.id;
+      voiceoverBuffer = null;
+      voiceoverSourceLabel = 'Chưa tạo giọng đọc';
+      selectAgent('rd');
+      await saveCampaignToCloud(newCamp);
+
+      const brief = buildProjectBrief(projectData);
+
+      try {
+        // 1. R&D BĐS
+        const rdText = await callGeminiText(
+          "Bạn là Giám đốc R&D Bất Động Sản cao cấp tại Việt Nam. Trình bày ngắn gọn, sắc bén, dùng ### và gạch đầu dòng.",
+          `Phân tích dự án:\n${brief}\nGồm 4 mục: 1. Vị trí & Hạ tầng; 2. Pháp lý & Độ an toàn; 3. Tiềm năng sinh lời; 4. Chân dung khách hàng & 3 nỗi đau.`
+        );
+        newCamp.agents.rd = { status: 'done', output: rdText };
+        newCamp.agents.mkt = { status: 'working', output: '' };
+        triggerDataPulse('rd', 'mkt');
+        selectAgent('mkt');
+        await saveCampaignToCloud({ ...newCamp });
+
+        // 2. MARKETING BĐS
+        const mktText = await callGeminiText(
+          "Bạn là CMO Bất Động Sản thực chiến. Đề xuất chiến lược chốt sales bằng tiếng Việt.",
+          `Dựa trên R&D:\n${rdText}\nCho dự án "${projectData.name}", đề xuất: 1. Big Idea; 2. 3 Góc bán hàng chốt sales mạnh nhất; 3. CTA đặt lịch xem nhà mẫu.`
+        );
+        newCamp.agents.mkt = { status: 'done', output: mktText };
+        newCamp.agents.social = { status: 'working', channels: { facebook: '', zalo: '', youtube: '', tiktok: '' } };
+        triggerDataPulse('mkt', 'social');
+        selectAgent('social');
+        await saveCampaignToCloud({ ...newCamp });
+
+        // 3. SOCIAL MEDIA 4 KÊNH
+        const socialSchema = {
+          type: "OBJECT",
+          properties: { facebook: { type: "STRING" }, zalo: { type: "STRING" }, youtube: { type: "STRING" }, tiktok: { type: "STRING" } },
+          required: ["facebook", "zalo", "youtube", "tiktok"]
+        };
+        const socialData = await callGeminiText(
+          "Bạn là Trưởng phòng Social Media BĐS. Viết nội dung chuẩn từng nền tảng bằng tiếng Việt, sẵn sàng đăng ngay.",
+          `Dự án:\n${brief}\nChiến lược:\n${mktText}\nTrả về JSON 4 trường: facebook (hook + emoji + CTA + hashtag), zalo (ngắn gọn chốt lịch xem), youtube (tiêu đề SEO + mô tả + tags), tiktok (hook 3s + kịch bản 30s).`,
+          socialSchema
+        );
+        newCamp.agents.social = { status: 'done', channels: socialData };
+        newCamp.agents.media = { status: 'working', images: [], scenes: [], voiceScript: '' };
+        triggerDataPulse('social', 'media');
+        selectAgent('media');
+        await saveCampaignToCloud({ ...newCamp });
+
+        // 4. MEDIA STUDIO (5 SCENES + 30S VOICE SCRIPT + IMAGES)
+        await runMediaStudioStep(newCamp);
+        showToast('Hoàn tất 4 phòng ban & đã đồng bộ!', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Có lỗi kết nối AI. Bấm "Tạo lại" ở phòng ban bị lỗi.', 'error');
+        ['rd', 'mkt', 'social', 'media'].forEach(k => { if (newCamp.agents[k].status === 'working') newCamp.agents[k].status = 'error'; });
+        await saveCampaignToCloud({ ...newCamp });
+      } finally {
+        isPipelineRunning = false;
+        updateRunButtonUI(false);
+      }
+    }
+
+    async function runMediaStudioStep(camp) {
+      const brief = buildProjectBrief(camp.project);
+      const mediaSchema = {
+        type: "OBJECT",
+        properties: {
+          imagePrompts: { type: "ARRAY", items: { type: "STRING" } },
+          sceneSubtitles: { type: "ARRAY", items: { type: "STRING" } },
+          voiceScript: { type: "STRING" }
+        },
+        required: ["imagePrompts", "sceneSubtitles", "voiceScript"]
+      };
+
+      const plan = await callGeminiText(
+        "Bạn là Giám đốc Sáng tạo Media BĐS. Viết prompt tạo ảnh kiến trúc bằng tiếng Anh (photorealistic, ultra-luxury architecture, golden hour, 8k, no text) và kịch bản lời bình tiếng Việt đủ đọc trong 30-35 giây (khoảng 75-90 từ).",
+        `Dự án BĐS:\n${brief}\nTrả về JSON:\n- imagePrompts: Đúng 3 prompt tiếng Anh (1: Toàn cảnh ngoại thất giờ vàng, 2: Nội thất phòng khách sang trọng, 3: Tiện ích hồ bơi/công viên view đẹp). Không có chữ trong ảnh.\n- sceneSubtitles: Đúng 5 câu phụ đề tiếng Việt ngắn gọn (dưới 12 từ/câu) cho 5 phân cảnh video: [1. Mở đầu Hook, 2. Vị trí & Tiện ích, 3. Giá trị & Pháp lý, 4. Không gian sống, 5. Outro CTA & Hotline].\n- voiceScript: Một đoạn lời bình tiếng Việt liền mạch, truyền cảm dài 75-90 từ (đủ đọc 32 giây) giới thiệu trọn vẹn dự án và kết thúc bằng lời mời gọi hotline ${camp.project.hotline || '0909 888 999'}.`,
+        mediaSchema
+      );
+
+      camp.agents.media.scenes = (plan.sceneSubtitles && plan.sceneSubtitles.length >= 5)
+        ? plan.sceneSubtitles.slice(0, 5)
+        : [
+            `Khám phá ${camp.title} đẳng cấp bậc nhất`,
+            `Vị trí kim cương: ${camp.project.location || 'Trung tâm kết nối'}`,
+            `Pháp lý minh bạch • ${camp.project.price || 'Ưu đãi hấp dẫn'}`,
+            `Không gian sống thượng lưu & tiện ích 5 sao`,
+            `Liên hệ ngay Hotline: ${camp.project.hotline || '0909 888 999'}`
+          ];
+      camp.agents.media.voiceScript = plan.voiceScript || '';
+      await saveCampaignToCloud({ ...camp });
+
+      const promptsToRun = (plan.imagePrompts || []).slice(0, 3);
+      const ar = camp.aspectRatio || '9:16';
+      const generated = [];
+
+      for (let i = 0; i < promptsToRun.length; i++) {
+        try {
+          const imgUrl = await callGeminiImage(promptsToRun[i], ar);
+          generated.push({ url: imgUrl, prompt: promptsToRun[i] });
+          camp.agents.media.images = [...generated];
+          await saveCampaignToCloud({ ...camp });
+        } catch (e) {}
+      }
+
+      camp.agents.media.status = 'done';
+      await saveCampaignToCloud({ ...camp });
+    }
+
+    // =========================================================================
+    // 7. 5-SCENE 30s/45s/60s VIDEO ENGINE + WEB AUDIO MIXER
+    // =========================================================================
+    function getVideoDimensions(ar) {
+      if (ar === '1:1') return { w: 720, h: 720 };
+      if (ar === '16:9') return { w: 960, h: 540 };
+      return { w: 540, h: 960 };
+    }
+
+    function loadImagesForVideo(images) {
+      return Promise.all((images || []).map(item => new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = item.url;
+      }))).then(arr => arr.filter(Boolean));
+    }
+
+    // Procedural architectural fallback background if no images generated yet
+    function drawFallbackArchBg(ctx, w, h, sceneIdx, localT) {
+      const palettes = [
+        ['#0f172a', '#1e3a8a', '#f97316'],
+        ['#090d1f', '#312e81', '#06b6d4'],
+        ['#06131c', '#065f46', '#10b981'],
+        ['#180d29', '#581c87', '#ec4899'],
+        ['#050816', '#1e293b', '#f59e0b']
+      ];
+      const pal = palettes[sceneIdx % palettes.length];
+      const grad = ctx.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, pal[0]);
+      grad.addColorStop(0.65, pal[1]);
+      grad.addColorStop(1, pal[2]);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Animated architectural silhouette grid
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.lineWidth = 1.5;
+      const offset = localT * 40;
+      for (let x = -40; x < w + 40; x += 48) {
+        ctx.beginPath();
+        ctx.moveTo(x + offset, 0);
+        ctx.lineTo(x + offset - 60, h);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 5-Scene Timing Proportions (Total = 32s / 45s / 60s)
+    // Proportions: 6/32, 7/32, 7/32, 6/32, 6/32
+    const SCENE_WEIGHTS = [6 / 32, 7 / 32, 7 / 32, 6 / 32, 6 / 32];
+    const SCENE_TAGS = ['ĐIỂM NHẤN ĐỘC BẢN', 'VỊ TRÍ & TIỆN ÍCH', 'GIÁ TRỊ & PHÁP LÝ', 'KHÔNG GIAN THƯỢNG LƯU', 'LIÊN HỆ NGAY HÔM NAY'];
+
+    function draw5SceneVideoFrame(ctx, w, h, imgs, camp, currentSec, totalDuration) {
+      const t = Math.min(currentSec, totalDuration - 0.001);
+      let acc = 0;
+      let sceneIdx = 0;
+      let sceneDur = totalDuration * SCENE_WEIGHTS[0];
+      let localT = 0;
+
+      for (let i = 0; i < 5; i++) {
+        const dur = totalDuration * SCENE_WEIGHTS[i];
+        if (t < acc + dur || i === 4) {
+          sceneIdx = i;
+          sceneDur = dur;
+          localT = Math.max(0, Math.min(1, (t - acc) / dur));
+          break;
+        }
+        acc += dur;
+      }
+
+      ctx.fillStyle = '#050816';
+      ctx.fillRect(0, 0, w, h);
+
+      // Background Image with Ken Burns & Crossfade
+      if (imgs.length > 0) {
+        const currImg = imgs[sceneIdx % imgs.length];
+        const prevImg = imgs[(sceneIdx - 1 + imgs.length) % imgs.length];
+
+        const drawKenBurns = (img, progress, alpha, dir) => {
+          const imgRatio = img.width / img.height;
+          const canvasRatio = w / h;
+          let dw = imgRatio > canvasRatio ? h * imgRatio : w;
+          let dh = imgRatio > canvasRatio ? h : w / imgRatio;
+          const zoom = 1.04 + progress * 0.14;
+          const panX = dir * (progress - 0.5) * 32;
+          const panY = (progress - 0.5) * 16;
+          const fw = dw * zoom, fh = dh * zoom;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.drawImage(img, (w - fw) / 2 + panX, (h - fh) / 2 + panY, fw, fh);
+          ctx.restore();
+        };
+
+        if (localT < 0.14 && sceneIdx > 0) {
+          const fade = localT / 0.14;
+          drawKenBurns(prevImg, 1.0, 1 - fade, (sceneIdx - 1) % 2 === 0 ? 1 : -1);
+          drawKenBurns(currImg, localT, fade, sceneIdx % 2 === 0 ? 1 : -1);
+        } else {
+          drawKenBurns(currImg, localT, 1, sceneIdx % 2 === 0 ? 1 : -1);
+        }
+      } else {
+        drawFallbackArchBg(ctx, w, h, sceneIdx, localT);
+      }
+
+      // Cinematic Gradient Overlays
+      const topGrad = ctx.createLinearGradient(0, 0, 0, h * 0.30);
+      topGrad.addColorStop(0, 'rgba(5, 8, 22, 0.85)');
+      topGrad.addColorStop(1, 'rgba(5, 8, 22, 0)');
+      ctx.fillStyle = topGrad;
+      ctx.fillRect(0, 0, w, h * 0.30);
+
+      const botGrad = ctx.createLinearGradient(0, h * 0.58, 0, h);
+      botGrad.addColorStop(0, 'rgba(5, 8, 22, 0)');
+      botGrad.addColorStop(1, 'rgba(5, 8, 22, 0.94)');
+      ctx.fillStyle = botGrad;
+      ctx.fillRect(0, h * 0.58, w, h * 0.42);
+
+      // Top Scene Tag Pill
+      ctx.save();
+      ctx.fillStyle = sceneIdx === 4 ? 'rgba(16, 185, 129, 0.92)' : 'rgba(249, 115, 22, 0.92)';
+      ctx.beginPath();
+      ctx.roundRect(24, 26, Math.min(w - 48, 235), 30, 15);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 12px Inter, sans-serif';
+      ctx.fillText(SCENE_TAGS[sceneIdx], 38, 45);
+
+      // Timer badge top-right
+      const secText = `${Math.floor(t)}s / ${totalDuration}s`;
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.beginPath();
+      ctx.roundRect(w - 102, 26, 78, 28, 14);
+      ctx.fill();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '600 12px Inter, sans-serif';
+      ctx.fillText(secText, w - 90, 44);
+
+      // Project Title
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `800 ${w < 600 ? 22 : 27}px Inter, sans-serif`;
+      wrapCanvasText(ctx, camp.title || 'Dự Án Bất Động Sản', 24, 88, w - 48, 30, 2);
+
+      // Outro CTA Card on Scene 5
+      if (sceneIdx === 4) {
+        const cardH = 128;
+        const cardY = h / 2 - cardH / 2;
+        ctx.fillStyle = 'rgba(8, 12, 26, 0.86)';
+        ctx.strokeStyle = 'rgba(249, 115, 22, 0.85)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(24, cardY, w - 48, cardH, 20);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fb923c';
+        ctx.font = '700 14px Inter, sans-serif';
+        ctx.fillText('ĐĂNG KÝ XEM NHÀ MẪU & NHẬN BẢNG GIÁ', 42, cardY + 38);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `800 ${w < 600 ? 26 : 32}px Inter, sans-serif`;
+        ctx.fillText(`HOTLINE: ${camp.project?.hotline || '0909 888 999'}`, 42, cardY + 84);
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = '600 13px Inter, sans-serif';
+        ctx.fillText(camp.project?.price || 'Ưu đãi chiết khấu đặc biệt trong tháng', 42, cardY + 112);
+      }
+
+      // Price Badge above subtitle
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = `700 ${w < 600 ? 14 : 16}px Inter, sans-serif`;
+      wrapCanvasText(ctx, camp.project?.price || 'Liên hệ nhận ưu đãi', 24, h - 108, w - 48, 20, 1);
+
+      // Dynamic Vietnamese Subtitle per Scene
+      const subs = camp.agents?.media?.scenes || [];
+      const subText = subs[sceneIdx] || camp.title;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `700 ${w < 600 ? 18 : 21}px Inter, sans-serif`;
+      wrapCanvasText(ctx, subText, 24, h - 62, w - 48, 26, 2);
+
+      // Progress Bar
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(24, h - 16, w - 48, 4.5);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(24, h - 16, (w - 48) * (t / totalDuration), 4.5);
+      ctx.restore();
+    }
+
+    function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 2) {
+      const words = String(text).split(' ');
+      let line = '', drawn = 0;
+      for (let n = 0; n < words.length; n++) {
+        const test = line + words[n] + ' ';
+        if (ctx.measureText(test).width > maxWidth && n > 0) {
+          ctx.fillText(line.trim(), x, y);
+          line = words[n] + ' ';
+          y += lineHeight;
+          drawn++;
+          if (drawn >= maxLines - 1) {
+            ctx.fillText(line.trim() + (n < words.length - 1 ? '...' : ''), x, y);
+            return;
+          }
+        } else line = test;
+      }
+      ctx.fillText(line.trim(), x, y);
+    }
+
+    function stopVideoPreview() {
+      isVideoPlaying = false;
+      if (videoAnimFrame) cancelAnimationFrame(videoAnimFrame);
+      if (previewBgmInterval) { previewBgmInterval(); previewBgmInterval = null; }
+      if (previewVoiceNode) { try { previewVoiceNode.stop(); } catch (e) {} previewVoiceNode = null; }
+      if (previewAudioCtx) { try { previewAudioCtx.close(); } catch (e) {} previewAudioCtx = null; }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      const btn = document.getElementById('btn-play-video');
+      if (btn) btn.textContent = '▶ Phát thử (Có tiếng)';
+    }
+
+    async function toggleVideoPreview() {
+      const camp = getActiveCampaign();
+      const canvas = document.getElementById('video-maker-canvas');
+      const btn = document.getElementById('btn-play-video');
+      if (!camp || !canvas) return;
+
+      if (isVideoPlaying) {
+        stopVideoPreview();
+        return;
+      }
+
+      const imgs = await loadImagesForVideo(camp.agents?.media?.images || []);
+      const dims = getVideoDimensions(camp.aspectRatio || '9:16');
+      const totalDur = camp.videoDuration || 32;
+      canvas.width = dims.w;
+      canvas.height = dims.h;
+      const ctx = canvas.getContext('2d');
+
+      // Start Web Audio preview (BGM + Voiceover)
+      previewAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      previewBgmInterval = startProceduralBGM(previewAudioCtx, previewAudioCtx.destination, bgmStyle, bgmVolume);
+
+      if (voiceoverBuffer) {
+        previewVoiceNode = previewAudioCtx.createBufferSource();
+        previewVoiceNode.buffer = voiceoverBuffer;
+        previewVoiceNode.connect(previewAudioCtx.destination);
+        previewVoiceNode.start(0);
+      } else if ('speechSynthesis' in window && camp.agents?.media?.voiceScript) {
+        const u = new SpeechSynthesisUtterance(camp.agents.media.voiceScript);
+        u.lang = 'vi-VN';
+        u.rate = 1.02;
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(u);
+      }
+
+      isVideoPlaying = true;
+      if (btn) btn.textContent = '⏸ Dừng phát thử';
+      const startTime = performance.now();
+
+      function loop(now) {
+        if (!isVideoPlaying) return;
+        const sec = (now - startTime) / 1000;
+        if (sec >= totalDur) {
+          stopVideoPreview();
+          return;
+        }
+        draw5SceneVideoFrame(ctx, dims.w, dims.h, imgs, camp, sec, totalDur);
+        videoAnimFrame = requestAnimationFrame(loop);
+      }
+      videoAnimFrame = requestAnimationFrame(loop);
+    }
+
+    // Export 30s/45s/60s Video WITH MIXED AUDIO (Safari MP4 & Chrome WebM)
+    async function exportMarketingVideo() {
+      const camp = getActiveCampaign();
+      const canvas = document.getElementById('video-maker-canvas');
+      const btn = document.getElementById('btn-export-video');
+      if (!camp || !canvas) return showToast('Chưa có dự án để xuất video', 'info');
+      if (isExportingVideo) return;
+
+      if (typeof MediaRecorder === 'undefined' || !canvas.captureStream) {
+        return showToast('Trình duyệt không hỗ trợ ghi video trực tiếp', 'error');
+      }
+
+      stopVideoPreview();
+      isExportingVideo = true;
+
+      try {
+        const imgs = await loadImagesForVideo(camp.agents?.media?.images || []);
+        const dims = getVideoDimensions(camp.aspectRatio || '9:16');
+        const totalDur = camp.videoDuration || 32;
+        canvas.width = dims.w;
+        canvas.height = dims.h;
+        const ctx = canvas.getContext('2d');
+
+        // 1. Setup Web Audio Mixing Destination
+        const exportAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const audioDest = exportAudioCtx.createMediaStreamDestination();
+        const stopBgm = startProceduralBGM(exportAudioCtx, audioDest, bgmStyle, bgmVolume);
+
+        let voiceSrc = null;
+        if (voiceoverBuffer) {
+          voiceSrc = exportAudioCtx.createBufferSource();
+          voiceSrc.buffer = voiceoverBuffer;
+          const vGain = exportAudioCtx.createGain();
+          vGain.gain.value = 1.15;
+          voiceSrc.connect(vGain);
+          vGain.connect(audioDest);
+          voiceSrc.start(0);
+        }
+
+        // 2. Combine Canvas Video Track + Mixed Audio Track
+        const videoStream = canvas.captureStream(30);
+        const combinedStream = new MediaStream([
+          ...videoStream.getVideoTracks(),
+          ...audioDest.stream.getAudioTracks()
+        ]);
+
+        // 3. Detect best format for Safari iOS/iPadOS vs Chrome
+        const mimeCandidates = [
+          'video/mp4;codecs=avc1,mp4a',
+          'video/mp4',
+          'video/webm;codecs=vp8,opus',
+          'video/webm'
+        ];
+        const chosenMime = mimeCandidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
+        const ext = chosenMime.includes('mp4') ? 'mp4' : 'webm';
+        const recorder = chosenMime ? new MediaRecorder(combinedStream, { mimeType: chosenMime }) : new MediaRecorder(combinedStream);
+        const chunks = [];
+
+        recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+
+        const donePromise = new Promise((resolve) => {
+          recorder.onstop = () => {
+            stopBgm();
+            if (voiceSrc) { try { voiceSrc.stop(); } catch (e) {} }
+            exportAudioCtx.close();
+
+            const blob = new Blob(chunks, { type: chosenMime || 'video/mp4' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `BDS-Video-${totalDur}s-${camp.aspectRatio.replace(':', 'x')}.${ext}`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 6000);
+            resolve(ext);
+          };
+        });
+
+        recorder.start();
+        const startTime = performance.now();
+
+        await new Promise((resolve) => {
+          function recLoop(now) {
+            const sec = (now - startTime) / 1000;
+            if (btn) btn.textContent = `⏳ Đang xuất ${Math.min(totalDur, Math.floor(sec))}/${totalDur}s...`;
+            if (sec >= totalDur) {
+              recorder.stop();
+              resolve();
+              return;
+            }
+            draw5SceneVideoFrame(ctx, dims.w, dims.h, imgs, camp, sec, totalDur);
+            requestAnimationFrame(recLoop);
+          }
+          requestAnimationFrame(recLoop);
+        });
+
+        const finalExt = await donePromise;
+        showToast(`Đã xuất Video ${totalDur}s có âm thanh (.${finalExt})!`, 'success');
+      } catch (e) {
+        console.error('Export error:', e);
+        showToast('Lỗi khi xuất video. Vui lòng thử lại trên Safari/Chrome.', 'error');
+      } finally {
+        isExportingVideo = false;
+        if (btn) btn.textContent = `⬇ Xuất Video Có Tiếng`;
+      }
+    }
+
+    async function setVideoDuration(sec) {
+      const camp = getActiveCampaign();
+      if (!camp) return;
+      camp.videoDuration = sec;
+      await saveCampaignToCloud({ ...camp });
+      showToast(`Đã đặt thời lượng Video: ${sec} giây`, 'info');
+    }
+
+    async function changeMediaAspect(ar) {
+      const camp = getActiveCampaign();
+      if (!camp) return;
+      camp.aspectRatio = ar;
+      await saveCampaignToCloud({ ...camp });
+      showToast(`Đã đổi tỷ lệ khung hình: ${ar}`, 'info');
+    }
+
+    function setBgmStyle(style) {
+      bgmStyle = style;
+      renderActiveCampaignUI();
+    }
+
+    function setBgmVolume(val) {
+      bgmVolume = parseFloat(val);
+    }
+
+    function downloadImage(index) {
+      const camp = getActiveCampaign();
+      const imgObj = camp?.agents?.media?.images?.[index];
+      if (!imgObj) return;
+      const a = document.createElement('a');
+      a.href = imgObj.url;
+      a.download = `anh-bds-${index + 1}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    // =========================================================================
+    // 8. UI RENDERING
+    // =========================================================================
+    function formatMarkdown(text) {
+      if (!text) return '';
+      let html = text
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/^### (.*$)/gim, '<h3>$1</h3>')
+        .replace(/^## (.*$)/gim, '<h3>$1</h3>')
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.*?)\*/g, '<em>$1</em>')
+        .replace(/^\s*[-*•]\s+(.*$)/gim, '<li>$1</li>');
+      html = html.replace(/(<li>.*<\/li>)/gs, '<ul>$1</ul>');
+      html = html.replace(/\n\n/g, '</p><p>').replace(/\n/g, '<br/>');
+      return `<p>${html}</p>`;
+    }
+
+    function selectAgent(agentId) {
+      selectedAgentId = agentId;
+      stopVideoPreview();
+
+      ['rd', 'mkt', 'social', 'media'].forEach(id => {
+        const tab = document.getElementById(`tab-${id}`);
+        if (id === agentId) {
+          const map = {
+            rd: 'border-cyan-500/60 bg-cyan-500/15 text-cyan-200',
+            mkt: 'border-purple-500/60 bg-purple-500/15 text-purple-200',
+            social: 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200',
+            media: 'border-orange-500/60 bg-orange-500/15 text-orange-200'
+          };
+          tab.className = `py-2 px-1.5 rounded-xl text-[11px] font-semibold transition flex flex-col items-center gap-0.5 border ${map[id]}`;
+        } else {
+          tab.className = 'py-2 px-1.5 rounded-xl text-[11px] font-semibold transition flex flex-col items-center gap-0.5 border border-transparent bg-white/5 text-slate-300 hover:bg-white/10';
+        }
+      });
+
+      const meta = AGENT_META[agentId];
+      const bannerStyles = { rd: 'bg-cyan-500/10 border-cyan-500/25', mkt: 'bg-purple-500/10 border-purple-500/25', social: 'bg-emerald-500/10 border-emerald-500/25', media: 'bg-orange-500/10 border-orange-500/25' };
+      const titleColors = { rd: 'text-cyan-300', mkt: 'text-purple-300', social: 'text-emerald-300', media: 'text-orange-300' };
+      document.getElementById('agent-role-banner').className = `mb-3 p-3 rounded-2xl border ${bannerStyles[agentId]}`;
+      document.getElementById('agent-role-name').className = `text-xs font-bold ${titleColors[agentId]}`;
+      document.getElementById('agent-role-name').textContent = meta.name;
+      document.getElementById('agent-role-desc').textContent = meta.desc;
+
+      renderActiveCampaignUI();
+      highlightSelected3DAgent(agentId);
+    }
+
+    function renderActiveCampaignUI() {
+      const camp = getActiveCampaign();
+      const titleEl = document.getElementById('active-project-title');
+      const outputEl = document.getElementById('agent-output-container');
+      const approveBtn = document.getElementById('btn-approve');
+      const approveLabel = document.getElementById('approve-label');
+
+      if (!camp) {
+        titleEl.textContent = 'Chưa có dự án — Bấm "Nhập BĐS" bên dưới';
+        ['rd', 'mkt', 'social', 'media'].forEach(id => {
+          document.getElementById(`tab-status-${id}`).textContent = 'Chờ lệnh';
+          document.getElementById(`badge-${id}`).textContent = 'Chờ lệnh';
+        });
+        outputEl.innerHTML = `
+          <div class="py-8 text-center text-slate-400">
+            <p class="text-sm font-semibold text-slate-200">Trung tâm AI Bất Động Sản 3D sẵn sàng</p>
+            <p class="text-xs text-slate-400 mt-1 px-4">Bấm <strong>"Nhập BĐS"</strong> để chọn 1 trong 3 mẫu dự án và chạy 4 phòng ban (kèm Video 30s+ có nhạc &amp; lồng tiếng tiếng Việt).</p>
+          </div>`;
+        return;
+      }
+
+      titleEl.textContent = camp.title;
+      ['rd', 'mkt', 'social', 'media'].forEach(id => {
+        const st = camp.agents?.[id]?.status || 'idle';
+        const txt = STATUS_LABELS[st] || 'Chờ lệnh';
+        document.getElementById(`tab-status-${id}`).textContent = txt;
+        const b = document.getElementById(`badge-${id}`);
+        b.textContent = txt;
+        b.className = st === 'working' ? 'text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/30 text-amber-200 animate-pulse'
+          : st === 'approved' ? 'text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/30 text-emerald-200'
+          : st === 'done' ? 'text-[10px] px-1.5 py-0.5 rounded-full bg-cyan-500/25 text-cyan-200'
+          : 'text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800/90 text-slate-300';
+      });
+
+      const agentData = camp.agents?.[selectedAgentId] || { status: 'idle' };
+      if (agentData.status === 'approved') {
+        approveBtn.className = 'py-2 px-2 rounded-xl bg-emerald-500 text-slate-950 font-bold active:scale-95 transition text-[11px] flex flex-col items-center justify-center gap-1';
+        approveLabel.textContent = 'Đã duyệt';
+      } else {
+        approveBtn.className = 'py-2 px-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 active:scale-95 transition text-emerald-300 text-[11px] font-semibold flex flex-col items-center justify-center gap-1';
+        approveLabel.textContent = 'Duyệt đăng';
+      }
+
+      if (agentData.status === 'working' && !(selectedAgentId === 'media' && agentData.images?.length > 0)) {
+        outputEl.innerHTML = `
+          <div class="py-10 flex flex-col items-center justify-center text-center">
+            <div class="w-10 h-10 rounded-full border-2 border-orange-400 border-t-transparent animate-spin mb-3"></div>
+            <p class="text-sm font-semibold text-orange-200">${AGENT_META[selectedAgentId].shortName} đang xử lý...</p>
+            <p class="text-xs text-slate-400 mt-1">Tự động đồng bộ trực tiếp sang iPad &amp; iPhone.</p>
+          </div>`;
+        return;
+      }
+
+      if (selectedAgentId === 'rd' || selectedAgentId === 'mkt') {
+        outputEl.innerHTML = agentData.output ? formatMarkdown(agentData.output) : `<p class="text-center text-xs text-slate-400 py-8">Đang chờ dữ liệu...</p>`;
+      } else if (selectedAgentId === 'social') {
+        const ch = agentData.channels || {};
+        const tabs = [{ id: 'facebook', label: 'Facebook' }, { id: 'zalo', label: 'Zalo' }, { id: 'youtube', label: 'YouTube' }, { id: 'tiktok', label: 'TikTok' }];
+        outputEl.innerHTML = `
+          <div class="grid grid-cols-4 gap-1.5 mb-3">
+            ${tabs.map(t => `<button onclick="selectSocialChannel('${t.id}')" class="py-1.5 px-2 rounded-xl text-[11px] font-semibold border ${selectedSocialTab === t.id ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200' : 'bg-white/5 border-white/10 text-slate-400'}">${t.label}</button>`).join('')}
+          </div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] font-semibold text-emerald-300 uppercase">Bài đăng ${selectedSocialTab}</span>
+            <button onclick="copyTextDirectly(window.getActiveSocialText())" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-200 text-[11px] font-semibold">Copy ${selectedSocialTab}</button>
+          </div>
+          <div class="p-3 rounded-2xl bg-black/30 border border-white/10 text-xs sm:text-sm">
+            ${ch[selectedSocialTab] ? formatMarkdown(ch[selectedSocialTab]) : '<p class="text-slate-400 text-center py-4">Chưa có nội dung.</p>'}
+          </div>`;
+      } else if (selectedAgentId === 'media') {
+        const imgs = agentData.images || [];
+        const ar = camp.aspectRatio || '9:16';
+        const dur = camp.videoDuration || 32;
+
+        outputEl.innerHTML = `
+          <!-- 1. VIDEO STUDIO 30S/45S/60S -->
+          <div class="mb-4 p-3 rounded-2xl bg-black/40 border border-orange-500/30">
+            <div class="flex items-center justify-between mb-2">
+              <p class="text-xs font-bold text-orange-300">1. Trình dựng Video 5 Phân Cảnh (${dur}s)</p>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Có Nhạc + Lồng tiếng</span>
+            </div>
+
+            <!-- Duration & Aspect Controls -->
+            <div class="grid grid-cols-2 gap-2 mb-2.5">
+              <div class="flex gap-1">
+                ${[32, 45, 60].map(s => `<button onclick="setVideoDuration(${s})" class="flex-1 py-1 rounded-lg text-[10px] font-bold border ${dur === s ? 'bg-orange-500/25 border-orange-400 text-orange-200' : 'bg-white/5 border-white/10 text-slate-400'}">${s}s</button>`).join('')}
+              </div>
+              <div class="flex gap-1">
+                ${['9:16', '1:1', '16:9'].map(r => `<button onclick="changeMediaAspect('${r}')" class="flex-1 py-1 rounded-lg text-[10px] font-bold border ${ar === r ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200' : 'bg-white/5 border-white/10 text-slate-400'}">${r}</button>`).join('')}
+              </div>
+            </div>
+
+            <div class="w-full flex justify-center bg-black/70 rounded-xl overflow-hidden mb-2.5 border border-white/10">
+              <canvas id="video-maker-canvas" class="max-h-[250px] w-auto object-contain"></canvas>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button id="btn-play-video" onclick="toggleVideoPreview()" class="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-semibold">▶ Phát thử (Có tiếng)</button>
+              <button id="btn-export-video" onclick="exportMarketingVideo()" class="py-2.5 px-3 rounded-xl bg-gradient-to-r from-orange-500 to-pink-600 text-white text-xs font-bold shadow-lg shadow-orange-500/20">⬇ Xuất Video Có Tiếng</button>
+            </div>
+          </div>
+
+          <!-- 2. AUDIO STUDIO: BGM + VIETNAMESE VOICEOVER -->
+          <div class="mb-4 p-3 rounded-2xl bg-white/5 border border-white/10 space-y-3">
+            <p class="text-xs font-bold text-cyan-300">2. Âm Thanh Video (Nhạc Nền &amp; Giọng Đọc Tiếng Việt)</p>
+
+            <!-- BGM Track Selector -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[11px] font-semibold text-slate-300">Nhạc nền không bản quyền:</span>
+                <label class="text-[10px] text-cyan-300 underline cursor-pointer">
+                  + Tải MP3/M4A
+                  <input type="file" accept="audio/*" class="hidden" onchange="handleAudioUpload(this, 'bgm')" />
+                </label>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button onclick="setBgmStyle('luxury')" class="py-1.5 px-1 rounded-xl text-[10px] font-semibold border ${bgmStyle === 'luxury' ? 'bg-purple-500/25 border-purple-400 text-purple-200' : 'bg-black/30 border-white/10 text-slate-400'}">🎹 Luxury Piano</button>
+                <button onclick="setBgmStyle('viral')" class="py-1.5 px-1 rounded-xl text-[10px] font-semibold border ${bgmStyle === 'viral' ? 'bg-purple-500/25 border-purple-400 text-purple-200' : 'bg-black/30 border-white/10 text-slate-400'}">🔥 Viral TikTok</button>
+                <button onclick="setBgmStyle('resort')" class="py-1.5 px-1 rounded-xl text-[10px] font-semibold border ${bgmStyle === 'resort' ? 'bg-purple-500/25 border-purple-400 text-purple-200' : 'bg-black/30 border-white/10 text-slate-400'}">🌴 Nghỉ Dưỡng</button>
+              </div>
+              <div class="flex items-center gap-2 mt-2">
+                <span class="text-[10px] text-slate-400">Âm lượng nhạc:</span>
+                <input type="range" min="0" max="0.8" step="0.05" value="${bgmVolume}" oninput="setBgmVolume(this.value)" class="flex-1 accent-orange-500" />
+              </div>
+            </div>
+
+            <!-- Vietnamese Voiceover Controls -->
+            <div class="pt-2 border-t border-white/10">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[11px] font-semibold text-slate-300">Lồng tiếng Tiếng Việt:</span>
+                <span class="text-[10px] text-emerald-300 font-medium">${voiceoverSourceLabel}</span>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5 mb-2">
+                <button id="btn-gen-tts" onclick="generateVietnameseAIVoiceover()" class="py-2 px-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-[11px] font-bold">🎙 Tạo Giọng AI Tiếng Việt</button>
+                <button id="btn-mic-rec" onclick="toggleMicVoiceoverRecord()" class="py-2 px-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/40 text-red-200 text-[11px] font-bold">${isRecordingMic ? '⏹ Dừng thu âm' : '🔴 Thu âm Mic'}</button>
+              </div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[10px] text-slate-400">Kịch bản lời bình (~32s):</span>
+                <label class="text-[10px] text-cyan-300 underline cursor-pointer">
+                  + Tải file giọng đọc
+                  <input type="file" accept="audio/*" class="hidden" onchange="handleAudioUpload(this, 'voice')" />
+                </label>
+              </div>
+              <div class="p-2.5 rounded-xl bg-black/40 border border-white/10 text-[11px] text-slate-200 leading-relaxed">
+                ${agentData.voiceScript || 'Chưa có kịch bản lời bình.'}
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. GENERATED IMAGES -->
+          <div>
+            <p class="text-xs font-bold text-white mb-2">3. Bộ ảnh Kiến Trúc BĐS (${imgs.length}/3 ảnh)</p>
+            ${imgs.length > 0 ? `
+              <div class="grid grid-cols-3 gap-2">
+                ${imgs.map((im, idx) => `
+                  <div class="relative rounded-xl overflow-hidden border border-white/15 bg-black/40 aspect-square">
+                    <img src="${im.url}" alt="BĐS ${idx + 1}" class="w-full h-full object-cover" />
+                    <button onclick="downloadImage(${idx})" class="absolute bottom-1 right-1 px-2 py-0.5 rounded-lg bg-black/75 text-white text-[10px] font-semibold">⬇ .PNG</button>
+                  </div>
+                `).join('')}
+              </div>
+            ` : `<p class="text-xs text-slate-400">Đang dùng nền kiến trúc đồ họa dự phòng cho Video.</p>`}
+          </div>`;
+
+        setTimeout(async () => {
+          const canvas = document.getElementById('video-maker-canvas');
+          if (!canvas) return;
+          const loaded = await loadImagesForVideo(imgs);
+          const dims = getVideoDimensions(ar);
+          canvas.width = dims.w;
+          canvas.height = dims.h;
+          draw5SceneVideoFrame(canvas.getContext('2d'), dims.w, dims.h, loaded, camp, 1.0, dur);
+        }, 60);
+      }
+    }
+
+    function renderCampaignList() {
+      const listEl = document.getElementById('campaign-list');
+      document.getElementById('project-count').textContent = campaigns.length;
+      if (campaigns.length === 0) {
+        listEl.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">Chưa có chiến dịch BĐS nào trong phòng này.</div>`;
+        return;
+      }
+      listEl.innerHTML = campaigns.map(c => {
+        const isActive = c.id === activeCampaignId;
+        const approvedCount = ['rd', 'mkt', 'social', 'media'].filter(k => c.agents?.[k]?.status === 'approved').length;
+        return `
+          <div onclick="openCampaign('${c.id}')" class="p-3 rounded-2xl cursor-pointer transition border ${isActive ? 'bg-orange-500/15 border-orange-500/40' : 'bg-white/5 border-white/5 hover:bg-white/10'}">
+            <div class="flex items-start justify-between gap-2">
+              <p class="text-xs font-semibold text-white line-clamp-2">${c.title}</p>
+              <button onclick="event.stopPropagation(); deleteCampaign('${c.id}')" class="p-1 rounded-lg hover:bg-red-500/20 text-slate-400 hover:text-red-300">✕</button>
+            </div>
+            <div class="mt-2 flex items-center justify-between text-[10px] text-slate-400">
+              <span>${c.videoDuration || 32}s • ${c.aspectRatio || '9:16'}</span>
+              <span class="px-1.5 py-0.5 rounded-full ${approvedCount === 4 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/10 text-slate-300'}">${approvedCount}/4 đã duyệt</span>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 9. MODALS, VOICE COMMAND, CLIPBOARD & REGENERATE
+    // =========================================================================
+    function openRealEstateModal() { toggleHistoryDrawer(false); document.getElementById('re-modal').classList.replace('hidden', 'flex'); }
+    function closeRealEstateModal() { document.getElementById('re-modal').classList.replace('flex', 'hidden'); }
+    function openPwaModal() { document.getElementById('pwa-modal').classList.replace('hidden', 'flex'); }
+    function closePwaModal() { document.getElementById('pwa-modal').classList.replace('flex', 'hidden'); }
+    function openSyncModal() { document.getElementById('sync-modal').classList.replace('hidden', 'flex'); }
+    function closeSyncModal() { document.getElementById('sync-modal').classList.replace('flex', 'hidden'); }
+
+    function applyPreset(key) {
+      const p = RE_PRESETS[key];
+      if (!p) return;
+      document.getElementById('re-name').value = p.name;
+      document.getElementById('re-type').value = p.type;
+      document.getElementById('re-location').value = p.location;
+      document.getElementById('re-hotline').value = p.hotline;
+      document.getElementById('re-price').value = p.price;
+      document.getElementById('re-usp').value = p.usp;
+    }
+
+    function setModalAspect(ar) {
+      modalAspectRatio = ar;
+      ['9:16', '1:1', '16:9'].forEach(r => {
+        const b = document.getElementById(`modal-ar-${r.replace(':', '')}`);
+        b.className = r === ar ? 'py-2 rounded-xl border border-orange-400 bg-orange-500/20 text-orange-200 text-[11px] font-semibold' : 'py-2 rounded-xl border border-white/10 bg-white/5 text-slate-300 text-[11px] font-semibold';
+      });
+    }
+
+    function setModalDuration(sec) {
+      modalDurationSec = sec;
+      [32, 45, 60].forEach(s => {
+        const b = document.getElementById(`modal-dur-${s}`);
+        b.className = s === sec ? 'py-2 rounded-xl border border-orange-400 bg-orange-500/20 text-orange-200 text-[11px] font-semibold' : 'py-2 rounded-xl border border-white/10 bg-white/5 text-slate-300 text-[11px] font-semibold';
+      });
+    }
+
+    function submitRealEstateForm() {
+      const name = document.getElementById('re-name').value.trim();
+      if (!name) return showToast('Vui lòng nhập Tên dự án BĐS', 'info');
+      closeRealEstateModal();
+      runFullPipeline({
+        name,
+        type: document.getElementById('re-type').value.trim(),
+        location: document.getElementById('re-location').value.trim(),
+        hotline: document.getElementById('re-hotline').value.trim() || '0909 888 999',
+        price: document.getElementById('re-price').value.trim(),
+        usp: document.getElementById('re-usp').value.trim(),
+        aspectRatio: modalAspectRatio,
+        videoDuration: modalDurationSec
+      });
+    }
+
+    function runQuickOrFormPipeline() {
+      const val = document.getElementById('quick-prompt-input').value.trim();
+      if (!val) { openRealEstateModal(); return; }
+      document.getElementById('quick-prompt-input').value = '';
+      runFullPipeline({ name: val, type: 'Bất động sản', location: '', hotline: '0909 888 999', price: '', usp: '', aspectRatio: modalAspectRatio, videoDuration: modalDurationSec });
+    }
+
+    async function regenerateCurrentAgent() {
+      const camp = getActiveCampaign();
+      if (!camp || isPipelineRunning) return;
+      const aid = selectedAgentId;
+      isPipelineRunning = true;
+      updateRunButtonUI(true);
+      camp.agents[aid].status = 'working';
+      await saveCampaignToCloud({ ...camp });
+      try {
+        const brief = buildProjectBrief(camp.project);
+        if (aid === 'rd') camp.agents.rd = { status: 'done', output: await callGeminiText("Giám đốc R&D BĐS.", `Phân tích lại sắc bén hơn:\n${brief}`) };
+        else if (aid === 'mkt') camp.agents.mkt = { status: 'done', output: await callGeminiText("CMO BĐS.", `Đề xuất lại chiến lược bán hàng:\n${brief}`) };
+        else if (aid === 'social') {
+          const schema = { type: "OBJECT", properties: { facebook: { type: "STRING" }, zalo: { type: "STRING" }, youtube: { type: "STRING" }, tiktok: { type: "STRING" } }, required: ["facebook", "zalo", "youtube", "tiktok"] };
+          camp.agents.social = { status: 'done', channels: await callGeminiText("Trưởng phòng Social BĐS.", `Viết lại 4 kênh:\n${brief}`, schema) };
+        } else if (aid === 'media') {
+          await runMediaStudioStep(camp);
+        }
+        await saveCampaignToCloud({ ...camp });
+        showToast(`Đã tạo lại ${AGENT_META[aid].shortName}`, 'success');
+      } catch (e) {
+        camp.agents[aid].status = 'error';
+        await saveCampaignToCloud({ ...camp });
+      } finally {
+        isPipelineRunning = false;
+        updateRunButtonUI(false);
+      }
+    }
+
+    let recognition = null, isListening = false;
+    function toggleVoiceInput() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return showToast('Trình duyệt không hỗ trợ nhập giọng nói', 'info');
+      if (isListening && recognition) { recognition.stop(); return; }
+      recognition = new SR();
+      recognition.lang = 'vi-VN';
+      recognition.interimResults = true;
+      const btn = document.getElementById('btn-voice');
+      const inp = document.getElementById('quick-prompt-input');
+      recognition.onstart = () => { isListening = true; btn.classList.add('bg-orange-500/30', 'text-white', 'animate-pulse-ring'); showToast('Đang nghe... Hãy nói tên dự án BĐS', 'info'); };
+      recognition.onresult = (e) => { let t = ''; for (let i = e.resultIndex; i < e.results.length; i++) t += e.results[i][0].transcript; inp.value = t; };
+      recognition.onend = () => { isListening = false; btn.classList.remove('bg-orange-500/30', 'text-white', 'animate-pulse-ring'); };
+      recognition.start();
+    }
+
+    function getCurrentCopyableText() {
+      const camp = getActiveCampaign();
+      if (!camp) return '';
+      if (selectedAgentId === 'rd' || selectedAgentId === 'mkt') return camp.agents[selectedAgentId]?.output || '';
+      if (selectedAgentId === 'social') return camp.agents.social?.channels?.[selectedSocialTab] || '';
+      if (selectedAgentId === 'media') return camp.agents.media?.voiceScript || '';
+      return '';
+    }
+
+    function copyTextDirectly(text, customMsg) {
+      if (!text) return showToast('Chưa có nội dung để sao chép', 'info');
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast(customMsg || 'Đã sao chép!', 'success'); }
+      catch (e) { showToast('Không thể sao chép', 'error'); }
+      document.body.removeChild(ta);
+    }
+
+    function speakCurrentReport() {
+      if (!('speechSynthesis' in window)) return;
+      const lbl = document.getElementById('speak-label');
+      if (isSpeaking) { window.speechSynthesis.cancel(); isSpeaking = false; lbl.textContent = 'Đọc'; return; }
+      const txt = getCurrentCopyableText();
+      if (!txt) return showToast('Chưa có nội dung để đọc', 'info');
+      const u = new SpeechSynthesisUtterance(txt.replace(/[#*_`>-]/g, ' '));
+      u.lang = 'vi-VN';
+      u.onstart = () => { isSpeaking = true; lbl.textContent = 'Dừng'; };
+      u.onend = u.onerror = () => { isSpeaking = false; lbl.textContent = 'Đọc'; };
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    }
+
+    async function toggleApproveCurrent() {
+      const camp = getActiveCampaign();
+      if (!camp) return;
+      const st = camp.agents[selectedAgentId].status;
+      camp.agents[selectedAgentId].status = st === 'approved' ? 'done' : 'approved';
+      await saveCampaignToCloud({ ...camp });
+      showToast(camp.agents[selectedAgentId].status === 'approved' ? 'Đã duyệt đăng!' : 'Chuyển về Chờ duyệt', 'success');
+    }
+
+    function openCampaign(id) { activeCampaignId = id; renderCampaignList(); renderActiveCampaignUI(); update3DStatesFromActiveCampaign(); toggleHistoryDrawer(false); }
+    function updateRunButtonUI(running) { const b = document.getElementById('btn-run-pipeline'); b.disabled = running; b.classList.toggle('opacity-60', running); document.getElementById('pipeline-progress-badge').classList.toggle('hidden', !running); }
+    function toggleHistoryDrawer(force) { const d = document.getElementById('history-drawer'), b = document.getElementById('drawer-backdrop'), next = typeof force === 'boolean' ? force : d.classList.contains('-translate-x-full'); d.classList.toggle('-translate-x-full', !next); b.classList.toggle('hidden', !next); }
+    let isInspectorVisible = true;
+    function toggleInspector(force) { const p = document.getElementById('inspector-panel'); isInspectorVisible = typeof force === 'boolean' ? force : !isInspectorVisible; p.classList.toggle('translate-y-full', !isInspectorVisible); p.classList.toggle('md:translate-x-[120%]', !isInspectorVisible); p.classList.toggle('opacity-0', !isInspectorVisible); p.classList.toggle('pointer-events-none', !isInspectorVisible); }
+    let mobileSheetExpanded = false;
+    function toggleMobileSheetHeight() { const p = document.getElementById('inspector-panel'); mobileSheetExpanded = !mobileSheetExpanded; p.classList.toggle('h-[62vh]', !mobileSheetExpanded); p.classList.toggle('h-[86vh]', mobileSheetExpanded); }
+    function showToast(msg, type = 'info') { const c = document.getElementById('toast-container'), t = document.createElement('div'); const cols = { success: 'border-emerald-400/40 text-emerald-200', error: 'border-red-400/40 text-red-200', info: 'border-orange-400/40 text-orange-100' }; t.className = `glass-strong px-4 py-2.5 rounded-2xl text-xs font-medium text-center shadow-xl border ${cols[type] || cols.info} transition-all duration-300`; t.textContent = msg; c.appendChild(t); setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, 3000); }
+
+    // =========================================================================
+    // 10. 3D VIRTUAL OFFICE (THREE.JS)
+    // =========================================================================
+    let scene, camera, renderer, raycaster, particlesMesh;
+    let agentNodes = {}, dataPulses = [];
+    const clock = new THREE.Clock();
+    const camState = { theta: 0, phi: 1.05, radius: 10.2, targetTheta: 0, targetPhi: 1.05, targetRadius: 10.2, targetLookAt: new THREE.Vector3(0, 0.35, 0) };
+
+    function init3DScene() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x050816, 0.042);
+      const w = container.clientWidth || window.innerWidth, h = container.clientHeight || window.innerHeight;
+      camera = new THREE.PerspectiveCamera(48, w / h, 0.1, 100);
+      updateCameraPosition();
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+      raycaster = new THREE.Raycaster();
+
+      scene.add(new THREE.AmbientLight(0x94a3b8, 0.75));
+      const dir = new THREE.DirectionalLight(0xffffff, 0.85);
+      dir.position.set(5, 10, 7);
+      scene.add(dir);
+
+      const grid = new THREE.GridHelper(36, 36, 0x1e293b, 0x0f172a);
+      grid.position.y = -1.2;
+      scene.add(grid);
+
+      const pGeo = new THREE.BufferGeometry();
+      const pPos = new Float32Array(160 * 3);
+      for (let i = 0; i < 160; i++) { pPos[i * 3] = (Math.random() - 0.5) * 24; pPos[i * 3 + 1] = Math.random() * 8 - 1; pPos[i * 3 + 2] = (Math.random() - 0.5) * 24; }
+      pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+      particlesMesh = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.06, transparent: true, opacity: 0.5 }));
+      scene.add(particlesMesh);
+
+      createAgentStation('rd', 'icosahedron');
+      createAgentStation('mkt', 'octahedron');
+      createAgentStation('social', 'dodecahedron');
+      createAgentStation('media', 'torusknot');
+      createConnectionBeam('rd', 'mkt', 0x38bdf8);
+      createConnectionBeam('mkt', 'social', 0xa855f7);
+      createConnectionBeam('social', 'media', 0xf97316);
+
+      highlightSelected3DAgent('rd');
+      setupControls(renderer.domElement);
+      window.addEventListener('resize', () => {
+        const cw = container.clientWidth || window.innerWidth, ch = container.clientHeight || window.innerHeight;
+        camera.aspect = cw / ch; camera.updateProjectionMatrix(); renderer.setSize(cw, ch);
+      });
+    }
+
+    function createAgentStation(id, shape) {
+      const m = AGENT_META[id], g = new THREE.Group();
+      g.position.set(m.pos.x, m.pos.y, m.pos.z);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 1.0, 0.22, 32), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.2 }));
+      base.position.y = -1.08; g.add(base);
+      const halo = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.2, 48), new THREE.MeshBasicMaterial({ color: m.colorInt, transparent: true, opacity: 0.25, side: THREE.DoubleSide }));
+      halo.rotation.x = -Math.PI / 2; halo.position.y = -1.16; g.add(halo);
+      const geo = shape === 'icosahedron' ? new THREE.IcosahedronGeometry(0.58, 0) : shape === 'octahedron' ? new THREE.OctahedronGeometry(0.62, 0) : shape === 'dodecahedron' ? new THREE.DodecahedronGeometry(0.58, 0) : new THREE.TorusKnotGeometry(0.42, 0.14, 64, 12);
+      const core = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: m.colorInt, emissive: m.colorInt, emissiveIntensity: 0.45, metalness: 0.4, roughness: 0.15, flatShading: shape !== 'torusknot' }));
+      core.position.y = 0.45; core.userData = { agentId: id }; g.add(core);
+      const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.02, 16, 64), new THREE.MeshBasicMaterial({ color: m.colorInt, transparent: true, opacity: 0.65 }));
+      ring1.position.y = 0.45; ring1.rotation.x = Math.PI / 2.5; g.add(ring1);
+      const light = new THREE.PointLight(m.colorInt, 1.2, 6); light.position.y = 0.6; g.add(light);
+      scene.add(g);
+      agentNodes[id] = { group: g, core, ring1, halo, light, status: 'idle' };
+    }
+
+    function createConnectionBeam(fromId, toId, colorInt) {
+      const p1 = new THREE.Vector3(AGENT_META[fromId].pos.x, 0.45, AGENT_META[fromId].pos.z);
+      const p2 = new THREE.Vector3(AGENT_META[toId].pos.x, 0.45, AGENT_META[toId].pos.z);
+      const mid = p1.clone().add(p2).multiplyScalar(0.5); mid.y += 0.65;
+      const curve = new THREE.QuadraticBezierCurve3(p1, mid, p2);
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.024, 8, false), new THREE.MeshBasicMaterial({ color: colorInt, transparent: true, opacity: 0.35 })));
+      agentNodes[`beam_${fromId}_${toId}`] = { curve };
+    }
+
+    function triggerDataPulse(fromId, toId) {
+      const beam = agentNodes[`beam_${fromId}_${toId}`];
+      if (!beam) return;
+      for (let i = 0; i < 4; i++) {
+        const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        scene.add(mesh);
+        dataPulses.push({ mesh, curve: beam.curve, t: -i * 0.18, speed: 0.75 });
+      }
+    }
+
+    function highlightSelected3DAgent(agentId) {
+      ['rd', 'mkt', 'social', 'media'].forEach(id => {
+        const n = agentNodes[id]; if (!n) return;
+        n.halo.material.opacity = id === agentId ? 0.9 : 0.2;
+        n.halo.scale.setScalar(id === agentId ? 1.15 : 1.0);
+      });
+    }
+
+    function update3DStatesFromActiveCampaign() {
+      const camp = getActiveCampaign();
+      ['rd', 'mkt', 'social', 'media'].forEach(id => { if (agentNodes[id]) agentNodes[id].status = camp?.agents?.[id]?.status || 'idle'; });
+    }
+
+    function updateCameraPosition() {
+      camera.position.x = camState.targetLookAt.x + camState.radius * Math.sin(camState.phi) * Math.sin(camState.theta);
+      camera.position.y = camState.targetLookAt.y + camState.radius * Math.cos(camState.phi);
+      camera.position.z = camState.targetLookAt.z + camState.radius * Math.sin(camState.phi) * Math.cos(camState.theta);
+      camera.lookAt(camState.targetLookAt);
+    }
+
+    function resetCamera() { camState.targetTheta = 0; camState.targetPhi = 1.05; camState.targetRadius = window.innerWidth < 768 ? 12.2 : 10.2; }
+
+    function setupControls(domEl) {
+      let isDragging = false, startX = 0, startY = 0, movedDist = 0, pinchDist = 0;
+      domEl.addEventListener('mousedown', (e) => { isDragging = true; startX = e.clientX; startY = e.clientY; movedDist = 0; });
+      window.addEventListener('mousemove', (e) => { if (!isDragging) return; const dx = e.clientX - startX, dy = e.clientY - startY; movedDist += Math.abs(dx) + Math.abs(dy); camState.targetTheta -= dx * 0.007; camState.targetPhi = Math.max(0.45, Math.min(1.42, camState.targetPhi - dy * 0.006)); startX = e.clientX; startY = e.clientY; });
+      window.addEventListener('mouseup', (e) => { if (isDragging && movedDist < 8) handleTapRaycasting(e.clientX, e.clientY); isDragging = false; });
+      domEl.addEventListener('wheel', (e) => { camState.targetRadius = Math.max(5.5, Math.min(18, camState.targetRadius + e.deltaY * 0.008)); }, { passive: true });
+      domEl.addEventListener('touchstart', (e) => { if (e.touches.length === 1) { isDragging = true; startX = e.touches[0].clientX; startY = e.touches[0].clientY; movedDist = 0; } else if (e.touches.length === 2) { isDragging = false; pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); } }, { passive: true });
+      domEl.addEventListener('touchmove', (e) => { if (e.touches.length === 1 && isDragging) { const dx = e.touches[0].clientX - startX, dy = e.touches[0].clientY - startY; movedDist += Math.abs(dx) + Math.abs(dy); camState.targetTheta -= dx * 0.008; camState.targetPhi = Math.max(0.45, Math.min(1.42, camState.targetPhi - dy * 0.007)); startX = e.touches[0].clientX; startY = e.touches[0].clientY; } else if (e.touches.length === 2) { const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); camState.targetRadius = Math.max(5.5, Math.min(18, camState.targetRadius + (pinchDist - d) * 0.025)); pinchDist = d; } }, { passive: true });
+      domEl.addEventListener('touchend', (e) => { if (isDragging && movedDist < 12 && e.changedTouches.length === 1) handleTapRaycasting(e.changedTouches[0].clientX, e.changedTouches[0].clientY); isDragging = false; });
+    }
+
+    function handleTapRaycasting(cx, cy) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const m = new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(m, camera);
+      const hits = raycaster.intersectObjects(['rd', 'mkt', 'social', 'media'].map(id => agentNodes[id].core), false);
+      if (hits.length > 0 && hits[0].object.userData.agentId) { selectAgent(hits[0].object.userData.agentId); toggleInspector(true); }
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta(), elapsed = clock.getElapsedTime();
+      camState.theta += (camState.targetTheta - camState.theta) * 0.08;
+      camState.phi += (camState.targetPhi - camState.phi) * 0.08;
+      camState.radius += (camState.targetRadius - camState.radius) * 0.08;
+      updateCameraPosition();
+
+      ['rd', 'mkt', 'social', 'media'].forEach((id, idx) => {
+        const n = agentNodes[id]; if (!n) return;
+        const w = n.status === 'working', a = n.status === 'approved';
+        n.core.rotation.y += dt * (w ? 3.4 : 0.45); n.core.rotation.x += dt * (w ? 1.8 : 0.22);
+        n.core.position.y = 0.48 + Math.sin(elapsed * (w ? 4.5 : 1.8) + idx * 1.5) * (w ? 0.16 : 0.08);
+        n.ring1.rotation.z += dt * (w ? 2.8 : 0.5);
+        n.core.material.emissiveIntensity = w ? 0.85 + Math.sin(elapsed * 8) * 0.4 : (a ? 0.7 : 0.42);
+      });
+
+      for (let i = dataPulses.length - 1; i >= 0; i--) {
+        const p = dataPulses[i]; p.t += dt * p.speed;
+        if (p.t >= 0 && p.t <= 1) { p.mesh.visible = true; p.mesh.position.copy(p.curve.getPoint(p.t)); }
+        else if (p.t < 0) p.mesh.visible = false;
+        else { scene.remove(p.mesh); dataPulses.splice(i, 1); }
+      }
+      if (particlesMesh) particlesMesh.rotation.y += dt * 0.025;
+      renderer.render(scene, camera);
+
+      const ww = window.innerWidth, wh = window.innerHeight;
+      ['rd', 'mkt', 'social', 'media'].forEach(id => {
+        const el = document.getElementById(`label-${id}`); if (!el || !agentNodes[id]) return;
+        const pos = new THREE.Vector3(AGENT_META[id].pos.x, 1.5, AGENT_META[id].pos.z);
+        pos.project(camera);
+        if (pos.z > 1) { el.style.opacity = '0'; return; }
+        el.style.left = `${(pos.x * 0.5 + 0.5) * ww}px`;
+        el.style.top = `${(-pos.y * 0.5 + 0.5) * wh}px`;
+        el.style.opacity = '1';
+      });
+    }
+
+    // Expose to Window
+    Object.assign(window, {
+      selectAgent, selectSocialChannel: (c) => { selectedSocialTab = c; renderActiveCampaignUI(); },
+      openRealEstateModal, closeRealEstateModal, openPwaModal, closePwaModal, openSyncModal, closeSyncModal,
+      applyPreset, setModalAspect, setModalDuration, submitRealEstateForm, runQuickOrFormPipeline,
+      applyRoomCode, copyShareRoomLink, setVideoDuration, changeMediaAspect, setBgmStyle, setBgmVolume,
+      generateVietnameseAIVoiceover, toggleMicVoiceoverRecord, handleAudioUpload,
+      toggleVideoPreview, exportMarketingVideo, downloadImage, regenerateCurrentAgent,
+      toggleVoiceInput, speakCurrentReport, copyCurrentReport: () => copyTextDirectly(getCurrentCopyableText()),
+      copyTextDirectly, getActiveSocialText: () => getActiveCampaign()?.agents?.social?.channels?.[selectedSocialTab] || '',
+      toggleApproveCurrent, toggleHistoryDrawer, toggleInspector, toggleMobileSheetHeight,
+      openCampaign, deleteCampaign: deleteCampaignFromCloud, resetCamera
+    });
+
+    document.getElementById('quick-prompt-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') runQuickOrFormPipeline(); });
+
+    window.onload = function () {
+      initPWA();
+      if (window.innerWidth < 768) { camState.radius = 12.2; camState.targetRadius = 12.2; }
+      init3DScene();
+      animate();
+      initFirebase();
+    };
+  </script>
+</body>
+</html>
